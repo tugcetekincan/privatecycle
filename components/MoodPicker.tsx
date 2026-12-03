@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Platform } from 'react-native';
+import { ChevronDown } from 'lucide-react-native';
 import { useTheme } from '@/hooks/useTheme';
 import { cardShadow, radii, spacing, typography } from '@/design/tokens';
 import { MoodTag, MoodValue, MOOD_OPTIONS, MOOD_TAG_MAX_LEVEL, cycleMoodTag, removeMoodTag } from '@/services/MoodTags';
@@ -41,6 +42,31 @@ interface MoodPickerProps {
   testIDPrefix?: string;
   /** Smaller card title, for embedding in the day modal. */
   compact?: boolean;
+  /**
+   * Calendar quick-log layout: the five faces stay visible and the eight
+   * feeling chips collapse behind one disclosure row. Other consumers keep the
+   * always-visible chip list.
+   */
+  collapsibleFeelings?: boolean;
+  /**
+   * Changes when a different day opens. The disclosure starts closed for every
+   * day so one entry's expanded state never leaks into the next.
+   */
+  feelingsResetKey?: string;
+}
+
+/** Truthful collapsed summary: count plus labels, never a saved claim. */
+function feelingsSummary(tags: MoodTag[]): string {
+  const labels = tags.map((tag) => {
+    const option = MOOD_OPTIONS.find((item) => item.id === tag.id);
+    const label = option?.label ?? tag.id;
+    return tag.level > 1 ? `${label} ×${tag.level}` : label;
+  });
+  const shown = labels.slice(0, 3).join(', ');
+  const remaining = labels.length - 3;
+  return `${tags.length} ${tags.length === 1 ? 'feeling' : 'feelings'} · ${shown}${
+    remaining > 0 ? ` +${remaining} more` : ''
+  }`;
 }
 
 export default function MoodPicker({
@@ -50,9 +76,17 @@ export default function MoodPicker({
   onChange,
   testIDPrefix = 'mood',
   compact = false,
+  collapsibleFeelings = false,
+  feelingsResetKey,
 }: MoodPickerProps) {
   const { theme } = useTheme();
   const styles = createStyles(theme);
+  const [feelingsOpen, setFeelingsOpen] = useState(false);
+
+  // Every new day starts with the feelings list collapsed.
+  useEffect(() => {
+    setFeelingsOpen(false);
+  }, [feelingsResetKey]);
 
   const handleFacePress = (value: number) => {
     // Tapping the selected face clears it — the overall mood is optional.
@@ -67,6 +101,110 @@ export default function MoodPicker({
     onChange({ valence, tags: removeMoodTag(tags, id) });
   };
 
+  const selectedTagCount = tags.length;
+  const feelingsTitle = collapsibleFeelings
+    ? selectedTagCount > 0
+      ? 'Edit feelings'
+      : feelingsOpen
+        ? 'Hide feelings'
+        : 'Add feelings'
+    : 'FEELINGS — TAP AGAIN FOR STRENGTH';
+  const feelingsCaption = collapsibleFeelings
+    ? selectedTagCount > 0
+      ? feelingsSummary(tags)
+      : feelingsOpen
+        ? 'Tap a feeling, tap again for strength'
+        : `Optional · ${MOOD_OPTIONS.length} feelings`
+    : null;
+  const feelingsA11yLabel = collapsibleFeelings
+    ? `${feelingsOpen ? 'Hide' : selectedTagCount > 0 ? 'Edit' : 'Add'} feelings${
+        selectedTagCount > 0 ? `, ${selectedTagCount} selected` : ''
+      }`
+    : null;
+
+  const renderFace = (face: (typeof MOOD_VALENCES)[number]) => {
+    const selected = valence === face.value;
+    const button = (
+      <TouchableOpacity
+        key={face.value}
+        testID={`${testIDPrefix}-valence-${face.value}`}
+        accessibilityRole="button"
+        accessibilityLabel={`Overall mood: ${face.label}`}
+        accessibilityState={{ selected }}
+        style={[styles.face, selected && styles.faceSelected]}
+        onPress={() => handleFacePress(face.value)}>
+        <Text style={styles.faceEmoji}>{face.icon}</Text>
+      </TouchableOpacity>
+    );
+
+    if (!collapsibleFeelings) return button;
+    return (
+      <View key={face.value} style={styles.faceColumn}>
+        {button}
+        <Text accessible={false} style={styles.faceLabel}>
+          {face.label}
+        </Text>
+      </View>
+    );
+  };
+
+  const renderFeelings = () => (
+    <View style={styles.chipsWrap}>
+      {MOOD_OPTIONS.map((option) => {
+        const tag = tags.find((t) => t.id === option.id);
+        const selected = tag !== undefined;
+        const solid = tag?.level === MOOD_TAG_MAX_LEVEL;
+        return (
+          <View key={option.id} style={[styles.chipWrapper, selected && styles.chipGroupSelected, solid && styles.chipGroupSolid]}>
+            <TouchableOpacity
+              testID={`${testIDPrefix}-tag-${option.id}`}
+              accessibilityRole="button"
+              accessibilityLabel={
+                selected ? `${option.label}, strength ${tag!.level} of 3` : option.label
+              }
+              accessibilityState={{ selected }}
+              style={[styles.chip, selected && styles.chipSelected, solid && styles.chipSolid]}
+              onPress={() => handleTagPress(option.id)}>
+              <Text style={styles.chipEmoji}>{option.icon}</Text>
+              <Text
+                style={[
+                  styles.chipText,
+                  selected && styles.chipTextSelected,
+                  solid && styles.chipTextSolid,
+                ]}>
+                {option.label}
+              </Text>
+              {selected && (
+                <View style={styles.dots}>
+                  {[1, 2, 3].map((dot) => (
+                    <View
+                      key={dot}
+                      style={[
+                        styles.dot,
+                        dot <= tag!.level && (solid ? styles.dotOnSolid : styles.dotOn),
+                      ]}
+                    />
+                  ))}
+                </View>
+              )}
+            </TouchableOpacity>
+            {selected && (
+              <TouchableOpacity
+                testID={`${testIDPrefix}-tag-${option.id}-clear`}
+                accessibilityRole="button"
+                accessibilityLabel={`Remove ${option.label}`}
+                hitSlop={4}
+                style={styles.clearBadge}
+                onPress={() => handleTagRemove(option.id)}>
+                <Text style={[styles.clearText, solid && { color: theme.colors.white }]}>×</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        );
+      })}
+    </View>
+  );
+
   return (
     <View style={styles.card}>
       <View style={styles.titleRow}>
@@ -77,85 +215,57 @@ export default function MoodPicker({
       </View>
 
       <Text style={styles.sectionLabel}>THE DAY, OVERALL</Text>
-      <View style={styles.facesRow}>
-        {MOOD_VALENCES.map((face) => {
-          const selected = valence === face.value;
-          return (
-            <TouchableOpacity
-              key={face.value}
-              testID={`${testIDPrefix}-valence-${face.value}`}
-              accessibilityRole="button"
-              accessibilityLabel={`Overall mood: ${face.label}`}
-              accessibilityState={{ selected }}
-              style={[styles.face, selected && styles.faceSelected]}
-              onPress={() => handleFacePress(face.value)}>
-              <Text style={styles.faceEmoji}>{face.icon}</Text>
-            </TouchableOpacity>
-          );
-        })}
+      <View style={collapsibleFeelings ? styles.facesGrid : styles.facesRow}>
+        {MOOD_VALENCES.map(renderFace)}
       </View>
-      <View style={styles.faceLegend}>
-        <Text style={styles.legendText}>Rough</Text>
-        <Text style={styles.legendText}>Great</Text>
-      </View>
+      {!collapsibleFeelings && (
+        <View style={styles.faceLegend}>
+          <Text style={styles.legendText}>Rough</Text>
+          <Text style={styles.legendText}>Great</Text>
+        </View>
+      )}
 
-      <View style={styles.divider} />
-
-      <Text style={styles.sectionLabel}>FEELINGS — TAP AGAIN FOR STRENGTH</Text>
-      <View style={styles.chipsWrap}>
-        {MOOD_OPTIONS.map((option) => {
-          const tag = tags.find((t) => t.id === option.id);
-          const selected = tag !== undefined;
-          const solid = tag?.level === MOOD_TAG_MAX_LEVEL;
-          return (
-            <View key={option.id} style={[styles.chipWrapper, selected && styles.chipGroupSelected, solid && styles.chipGroupSolid]}>
-              <TouchableOpacity
-                testID={`${testIDPrefix}-tag-${option.id}`}
-                accessibilityRole="button"
-                accessibilityLabel={
-                  selected ? `${option.label}, strength ${tag!.level} of 3` : option.label
-                }
-                accessibilityState={{ selected }}
-                style={[styles.chip, selected && styles.chipSelected, solid && styles.chipSolid]}
-                onPress={() => handleTagPress(option.id)}>
-                <Text style={styles.chipEmoji}>{option.icon}</Text>
+      {collapsibleFeelings ? (
+        <>
+          <TouchableOpacity
+            testID={`${testIDPrefix}-feelings-toggle`}
+            accessibilityRole="button"
+            accessibilityLabel={feelingsA11yLabel ?? undefined}
+            accessibilityState={{ expanded: feelingsOpen }}
+            aria-expanded={feelingsOpen}
+            onPress={() => setFeelingsOpen((open) => !open)}
+            activeOpacity={0.7}
+            style={styles.feelingsToggle}>
+            <View style={styles.feelingsToggleCopy}>
+              <Text style={styles.feelingsToggleTitle}>{feelingsTitle}</Text>
+              {feelingsCaption ? (
                 <Text
-                  style={[
-                    styles.chipText,
-                    selected && styles.chipTextSelected,
-                    solid && styles.chipTextSolid,
-                  ]}>
-                  {option.label}
+                  testID={`${testIDPrefix}-feelings-summary`}
+                  style={styles.feelingsToggleCaption}>
+                  {feelingsCaption}
                 </Text>
-                {selected && (
-                  <View style={styles.dots}>
-                    {[1, 2, 3].map((dot) => (
-                      <View
-                        key={dot}
-                        style={[
-                          styles.dot,
-                          dot <= tag!.level && (solid ? styles.dotOnSolid : styles.dotOn),
-                        ]}
-                      />
-                    ))}
-                  </View>
-                )}
-              </TouchableOpacity>
-              {selected && (
-                <TouchableOpacity
-                  testID={`${testIDPrefix}-tag-${option.id}-clear`}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Remove ${option.label}`}
-                  hitSlop={4}
-                  style={styles.clearBadge}
-                  onPress={() => handleTagRemove(option.id)}>
-                  <Text style={[styles.clearText, solid && { color: theme.colors.white }]}>×</Text>
-                </TouchableOpacity>
-              )}
+              ) : null}
             </View>
-          );
-        })}
-      </View>
+            <View style={[styles.feelingsChevron, feelingsOpen && styles.feelingsChevronOpen]}>
+              <ChevronDown size={18} color={theme.colors.textSecondary} />
+            </View>
+          </TouchableOpacity>
+          {feelingsOpen && (
+            <>
+              <View style={styles.divider} />
+              <Text style={styles.sectionLabel}>FEELINGS — TAP AGAIN FOR STRENGTH</Text>
+              {renderFeelings()}
+            </>
+          )}
+        </>
+      ) : (
+        <>
+          <View style={styles.divider} />
+
+          <Text style={styles.sectionLabel}>FEELINGS — TAP AGAIN FOR STRENGTH</Text>
+          {renderFeelings()}
+        </>
+      )}
     </View>
   );
 }
@@ -204,6 +314,21 @@ const createStyles = (theme: any) =>
       flexDirection: 'row',
       justifyContent: 'space-between',
       paddingHorizontal: 2,
+    },
+    facesGrid: {
+      flexDirection: 'row',
+      columnGap: 2,
+    },
+    faceColumn: {
+      flex: 1,
+      alignItems: 'center',
+      gap: 6,
+    },
+    faceLabel: {
+      fontSize: 10,
+      lineHeight: 13,
+      color: theme.colors.textSecondary,
+      textAlign: 'center',
     },
     face: {
       width: 46,
@@ -292,6 +417,41 @@ const createStyles = (theme: any) =>
       columnGap: 10,
       rowGap: 16,
       paddingTop: 2,
+    },
+    feelingsToggle: {
+      minHeight: 44,
+      marginTop: 14,
+      paddingHorizontal: 14,
+      paddingVertical: 10,
+      borderRadius: radii.button,
+      backgroundColor: theme.colors.secondary,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.md,
+    },
+    feelingsToggleCopy: {
+      flex: 1,
+      minWidth: 0,
+    },
+    feelingsToggleTitle: {
+      ...typography.rowTitle,
+      color: theme.colors.text,
+    },
+    feelingsToggleCaption: {
+      ...typography.caption,
+      color: theme.colors.textSecondary,
+      marginTop: 2,
+    },
+    feelingsChevron: {
+      width: 24,
+      height: 24,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    feelingsChevronOpen: {
+      transform: [{ rotate: '180deg' }],
     },
     dots: {
       flexDirection: 'row',

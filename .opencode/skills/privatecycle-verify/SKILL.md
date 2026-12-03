@@ -128,10 +128,13 @@ Naming convention: `area-element`, kebab-case.
   `day-modal-close`, `day-modal-period-toggle`, `day-modal-flow-{id}`,
   `day-modal-ovulation-toggle`, `day-modal-ovulation-hint`,
   `day-modal-symptom-{id}`, `day-modal-mood-valence-{1..5}`,
-  `day-modal-mood-tag-{id}`, `day-modal-mood-tag-{id}-clear`,
-  `day-modal-mood-saved`, `day-modal-unsaved-status`,
-  `day-modal-mood-status`, `day-modal-unsaved-mood-note`, `day-modal-save`,
-  `day-modal-first-run-hint` (guided last-period entry)
+  `day-modal-mood-feelings-toggle`, `day-modal-mood-feelings-summary`,
+  `day-modal-mood-tag-{id}`,
+  `day-modal-mood-tag-{id}-clear`, `day-modal-mood-saved`,
+  `day-modal-unsaved-status`, `day-modal-mood-status`,
+  `day-modal-unsaved-mood-note`, `day-modal-save`, `day-modal-footer`,
+  `day-modal-first-run-hint` (guided last-period entry),
+  `calendar-saved-feedback` (non-blocking post-save notice)
 - First run (`components/onboarding/FirstRun.tsx`):
   `first-run-screen`, `first-run-scroll`, `first-run-step-{1,2,3}`,
   `first-run-step-label`, `first-run-title`, `first-run-next`,
@@ -142,9 +145,12 @@ Naming convention: `area-element`, kebab-case.
   `first-run-illustration-label`, `first-run-calendar-decorative`,
   `first-run-backup-illustration`
 - Mood picker (`components/MoodPicker.tsx`, used by the calendar day modal):
-  `mood-valence-{1..5}`, `mood-tag-{id}`, `mood-tag-{id}-clear`, `mood-saved`;
-  the day modal uses the `day-modal-mood-…` prefix. Mood auto-saves, so there
-  is no mood save button anywhere.
+  `mood-valence-{1..5}`, `mood-feelings-toggle`, `mood-tag-{id}`,
+  `mood-tag-{id}-clear`, `mood-saved`; the day modal uses the
+  `day-modal-mood-…` prefix. Mood auto-saves, so there is no mood save button
+  anywhere. In the day modal the feeling chips start collapsed behind
+  `day-modal-mood-feelings-toggle`; expand it before selecting a chip. The
+  disclosure starts collapsed again for each newly opened day.
 - Overview (route `/track`): `overview-scroll`, `overview-cycle-hero`,
   `overview-cycle-day`, `overview-cycle-basis`, `overview-phase-track`,
   `overview-phase-track-uncertain`, `overview-cycle-start-card`,
@@ -265,21 +271,30 @@ a deliberate repeat tap must work.
 5. opens `/?seed=force`, asserts `self.crossOriginIsolated`,
 6. walks Overview (cycle hero, variation, chart, symptom/mood trends),
    Insights (Today focus + personal pattern, pattern cards, phase tips from
-   seeded data), Calendar (day modal entry + save/dialog, fertility forecast),
-   Settings, and the Notifications web notice,
+   seeded data), Calendar (quick-log day sheet: Period/Flow first, feelings
+   expanded before chip selection, save + non-blocking saved feedback,
+   fertility forecast), Settings, and the Notifications web notice,
 7. reloads and asserts the calendar entry and mood valence/strength persist in
    the DB,
 8. saves a symptom on a clean next-month day, then clears it and asserts the
    row and the grey day mark both disappear,
-9. exercises PRIVATECYC-7 option B on a clean Calendar day: the footer names
+9. checks the quick-log sheet at 390x844 and 320x640 with the real overflow
+   scroller and sticky footer: Period, Save and all three Flow chips stay
+   inside the visible body/footer at the fresh-open scrollTop 0, including the
+   dirty footer before any disclosure expansion; captures collapsed, dirty and
+   expanded states in light, plus an approximate 130% text probe; a 320x640
+   dark block captures the same states (no misleading 900px-only coverage),
+   and the expanded feelings summary/chips are checked for horizontal
+   clipping,
+10. exercises PRIVATECYC-7 option B on a clean Calendar day: the footer names
    Period + Symptoms, X opens the inline three-action guard while the sheet
    stays open, Tab/Shift+Tab stay inside the dialog, Escape returns to the
    sheet with focus back on Close, Keep editing retains the draft, Discard
    leaves no row, a reverted draft closes without a prompt, a confirmed mood
    saves without a prompt, and a simulated failed mood stays dirty and is
-   retried through Save & close. Screenshots `33`/`34` light and `37`/`38` at
-   320px dark,
-10. opens the private calendar from Settings → Privacy (resets the PIN via
+   retried through Save & close, which ends in the non-blocking notice.
+   Screenshots `33`/`34` light and `37`/`38` at 320px dark,
+11. opens the private calendar from Settings → Privacy (resets the PIN via
    `__privatecycle.PrivateAccessService.reset()` first), creates PIN `1234`,
    logs today with protection + a note, screenshots the setup/day modal/
    calendar/change-PIN/lock screens, locks, checks a wrong PIN, unlocks,
@@ -288,13 +303,13 @@ a deliberate repeat tap must work.
    names Activity/Protection/Note without the note text, discards safely,
    saves the removal, restores the entry, and captures `35`/`36` light plus
    `39`/`40` at 320px dark,
-11. runs an isolated sparse journal (3 days, no period starts): neutral symptom
+12. runs an isolated sparse journal (3 days, no period starts): neutral symptom
     counts, 3-of-5 mood progress, today's headache tip, Today-sheet save and
     repeat, last-period choose-date handoff from Overview, then import cancel
     and a successful synthetic import; captures light and dark/320 screenshots,
-12. captures tags-only and five-rating no-period moods, including partial
+13. captures tags-only and five-rating no-period moods, including partial
     Log today and the truthful Trend / phase-context copy,
-13. fails on page errors / console errors, then kills the whole process tree.
+14. fails on page errors / console errors, then kills the whole process tree.
 
 The first-run context is disposable; it never affects the seeded screenshots.
 Because `?reset=1` also clears onboarding, empty-state checks must click
@@ -311,7 +326,12 @@ requirements and context panel are not clipped. Sparse state screenshots are
 tags-only and five-rating states are `31-tags-only-overview` and
 `32-five-ratings-overview`. The unsaved-entry status/guard captures are
 `33`/`34` (Calendar, light), `35`/`36` (private, light), `37`/`38`
-(Calendar, 320px dark) and `39`/`40` (private, 320px dark).
+(Calendar, 320px dark) and `39`/`40` (private, 320px dark). The PRIVATECYC-8
+quick-log captures are `41`–`43` (390px light: collapsed, dirty, expanded),
+`44`–`46` (320px light: collapsed, dirty, expanded), `47`/`48`
+(320px, approximate 130% text) and `49`–`51` (320x640 dark: collapsed,
+dirty, expanded); the routine save feedback is `05-calendar-saved-feedback`.
+The text-scale probe is a web approximation, not the Android font_scale.
 
 After the polish regression flow, smoke freezes the browser date at 1 Nov 2026
 and loads synthetic overdue/predicted-boundary histories (PRIVATECYC-1). It
@@ -364,7 +384,14 @@ intimacy summaries. First-run coverage walks the three
 Tidemark steps (next/back/skip on every step), the import/start exits, the
 decorative calendar labelling and the pure marker-on-arc geometry.
 Calendar interaction regressions cover month-end navigation, queued mood saves
-with truthful feedback, and failed-write retry. PRIVATECYC-7 coverage adds
+with truthful feedback, failed-write retry, the non-blocking saved notice only
+after persistence, its cleanup on a new entry/blur, a deferred save that
+settles after blur and must not revive it, its own auto-dismiss timer, Android
+recommended-timeout extension and stale-result protection, the iOS
+announce-on-dismiss/pending-reset/announcement-throw branches, and the guided
+last-period feedback. MoodPicker component coverage includes the
+collapsed feelings disclosure, truthful selected summaries and the per-day
+reset. PRIVATECYC-7 coverage adds
 `__tests__/unsavedChanges.test.ts` (canonical groups, reordered symptoms,
 trimmed private notes, activity-off removal, mood equality) and
 `__tests__/privateCalendar.test.tsx` (guard actions, discard, save & close,

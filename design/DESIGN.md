@@ -258,8 +258,16 @@ One diffuse shadow language:
 
 - 16 radius card, 18 padding.
 - 18/800 title; 10/800 section labels; 46 face circles; 999 chips.
+- The five overall faces and their short labels (Rough/Low/Okay/Good/Great) are
+  always visible.
+- In the Calendar day sheet the eight feeling chips sit behind one 44px
+  disclosure row ("Add feelings" / "Edit feelings") so a selected set never
+  pushes Period or Save out of reach. The row summarises the selection with a
+  count and labels, and never claims "saved" unless the persisted state says
+  so. Expanding is presentation only: collapsing never clears a selection.
 - Selected chip: `primarySoft` with primary border; solid at strength 3.
-- Auto-save; show the transient `✓ Saved` pill in `success`.
+- Auto-save; keep the badge neutral (`Auto-saves`) until the write succeeds,
+  then show the transient `✓ Saved` pill in `success`.
 
 ### Calendar card
 
@@ -334,7 +342,10 @@ The calendar is a signature surface; these are its rules.
 4. Section "UPCOMING PERIODS" + pink dot + "Next 3" meta; list card.
 5. Section "FERTILITY FORECAST" + teal dot + "Wellness estimate" meta; list
    card with the disclaimer note.
-6. Tab bar with Calendar active.
+6. A completed day save confirms inline over the Calendar ("Dec 1 saved") above
+   the tab bar; never a blocking success dialog. Remaining dialogs are
+   actionable (future date, import, errors, unsaved guard).
+7. Tab bar with Calendar active.
 
 ### Overview
 
@@ -417,14 +428,37 @@ The calendar is a signature surface; these are its rules.
 
 - Use shared `Sheet`: 18 top radius, `background`, 86% height capped below
   the status bar, quiet slide (none with reduced motion), and a small handle.
+  Every opening starts at the first field, never at the previous entry's
+  scroll position.
 - Header: date 18/800 + close button; 1px divider.
-- MoodPicker card, Period card, Ovulation card, Symptoms card.
+- Body order is the quick-log order: Period + optional Flow first, then the
+  Mood card, then Symptoms, then Ovulation. The guided last-period hint stays
+  above Period.
+- Period is one card: 18/800 heading and a labelled On/Off switch on the same
+  row, with a 44px target. Keep the `day-modal-period-toggle` switch
+  semantics. Flow chips appear only while Period is on, keep the
+  `day-modal-flow-{id}` IDs, wrap on narrow or large text, and re-tapping the
+  selected level clears it. Turning Period off still clears Flow.
+- MoodPicker shows the five faces with short labels; the eight feeling chips
+  are collapsed behind a 44px "Add feelings" / "Edit feelings" disclosure that
+  starts collapsed for each day, exposes `expanded`, and leaves selections
+  intact when collapsed. It keeps the same chip, strength and clear controls.
 - Sticky footer with a proactive unsaved status above the primary Save button:
   `Unsaved changes · Period and Symptoms`, naming only the changed groups in
   Period / Flow / Ovulation / Symptoms order. Mood has its own persistent
   truthful caption (`Mood saved`, `Mood saving…`, `Mood not saved`) derived
   from the persisted value; it does not disappear with the picker's transient
   ✓ Saved badge, and it is never shown before a write succeeds.
+- A routine day save dismisses the sheet and refreshes the Calendar, then shows
+  one non-blocking, date-specific confirmation over the Calendar ("Dec 1
+  saved") above the tab bar. No OK button, no focus change, no blocked taps;
+  it clears itself after eight seconds (ten for the detailed last-period copy,
+  extended further when Android's accessibility timeout asks for it) and is
+  replaced or cleared by a new entry, tab blur or unmount. iOS announces it
+  only after the sheet has dismissed; Android and web rely on the live region
+  so the message is never spoken twice. Errors stay in the sheet beside Save.
+  Guided last-period saves use the same feedback and explain the standard
+  estimate there instead of opening a success dialog.
 - Closing with the X, Android back or `onRequestClose` while anything is
   unsaved opens one compact confirmation with **Save & close**, **Keep
   editing** and **Discard changes**. If a mood auto-save is still in flight,

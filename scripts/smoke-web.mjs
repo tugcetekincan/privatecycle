@@ -250,14 +250,20 @@ async function runFirstRunChecks(browserInstance) {
     await firstRunPage.screenshot({ path: shot('00-first-run-banner'), fullPage: true });
     await firstRunPage.getByTestId(`calendar-day-${targetKey}`).click();
     await firstRunPage.getByTestId('day-modal-first-run-hint').waitFor({ timeout: 30_000 });
-    const periodToggle = await firstRunPage.getByTestId('day-modal-period-toggle').innerText();
-    if (!/Period Day/.test(periodToggle)) {
+    const periodToggleLabel = (
+      await firstRunPage.getByTestId('day-modal-period-toggle').innerText()
+    ).trim();
+    if (periodToggleLabel !== 'On') {
       failures.push('first-run: guided day sheet did not pre-set Period');
     }
     await firstRunPage.waitForTimeout(400);
     await firstRunPage.screenshot({ path: shot('00-first-run-day-sheet') });
     await firstRunPage.getByTestId('day-modal-save').click();
     await firstRunPage.getByTestId('calendar-first-run-banner').waitFor({ state: 'detached', timeout: 30_000 });
+    await firstRunPage.getByTestId('calendar-saved-feedback').waitFor({ state: 'visible', timeout: 15_000 });
+    if (await firstRunPage.getByTestId('dialog').isVisible().catch(() => false)) {
+      failures.push('first-run: guided save still opened a blocking success dialog');
+    }
     await firstRunPage.getByTestId('tab-calendar').waitFor({ timeout: 30_000 });
     const savedPeriods = await firstRunPage.evaluate(async () => {
       const data = await window.__privatecycle.DataService.getPeriodData();
@@ -582,11 +588,12 @@ try {
   await page.getByTestId('day-modal').waitFor({ state: 'visible', timeout: 15_000 });
 
   const modalPeriodToggle = page.getByTestId('day-modal-period-toggle');
-  const modalPeriodText = (await modalPeriodToggle.textContent()) ?? '';
-  if (modalPeriodText.includes('No Period')) {
+  if ((await modalPeriodToggle.innerText()).trim() !== 'On') {
     await modalPeriodToggle.click();
   }
-  if (await page.getByTestId('day-modal-flow-medium').getAttribute('aria-checked') !== 'true') {
+  // Choose the flow from the persisted value rather than toggling blindly: a
+  // second tap on an already-selected level clears it.
+  if (sampleBefore?.flowLevel !== 'medium') {
     await page.getByTestId('day-modal-flow-medium').click();
   }
   if (!(sampleBefore?.symptoms ?? []).includes('cramps')) {
@@ -606,6 +613,8 @@ try {
     failures.push('smoke setup: no unused mood tag available');
   }
   await page.getByTestId(`day-modal-mood-valence-${targetValence}`).click();
+  // Feelings are collapsed behind a disclosure in the compact quick-log sheet.
+  await page.getByTestId('day-modal-mood-feelings-toggle').click();
   await page.getByTestId(`day-modal-mood-tag-${targetTag}`).click();
   await page.getByTestId(`day-modal-mood-tag-${targetTag}`).click(); // strength -> 2
   await page.getByTestId('day-modal-mood-saved').waitFor({ state: 'visible', timeout: 15_000 });
@@ -621,11 +630,32 @@ try {
   await page.screenshot({ path: shot('04-calendar-filled') });
 
   await page.getByTestId('day-modal-save').click();
-  await page.getByTestId('dialog').waitFor({ state: 'visible', timeout: 15_000 });
-  await page.waitForTimeout(600);
-  await page.screenshot({ path: shot('05-calendar-saved-dialog'), fullPage: true });
-  await page.getByTestId('dialog-button-ok').click();
-  await page.getByTestId('dialog').waitFor({ state: 'hidden', timeout: 15_000 });
+  await page.getByTestId('calendar-saved-feedback').waitFor({ state: 'visible', timeout: 15_000 });
+  await page.getByTestId('day-modal').waitFor({ state: 'hidden', timeout: 15_000 });
+  if (await page.getByTestId('dialog').isVisible().catch(() => false)) {
+    failures.push('routine day save still opened the blocking "Day saved" dialog');
+  }
+  const savedDayLabel = `${new Date(`${sampleDay}T12:00:00`).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+  })} saved`;
+  const savedFeedbackText = (await page.getByTestId('calendar-saved-feedback').innerText()).trim();
+  if (!savedFeedbackText.includes(savedDayLabel)) {
+    failures.push(
+      `saved feedback is not date-specific: expected "${savedDayLabel}", got "${savedFeedbackText}"`
+    );
+  }
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: shot('05-calendar-saved-feedback') });
+
+  // Opening another entry clears the old feedback before the sheet appears.
+  await page.getByTestId(`calendar-day-${sampleDay}`).click();
+  await page.getByTestId('calendar-saved-feedback').waitFor({ state: 'detached', timeout: 10_000 });
+  await page.getByTestId('day-modal-close').click();
+  await page.getByTestId('day-modal').waitFor({ state: 'hidden', timeout: 15_000 });
+  if (await page.getByTestId('dialog').isVisible().catch(() => false)) {
+    failures.push('a stale day-save dialog reappeared on the next sheet');
+  }
 
   const sampleAfter = await page.evaluate(async (dateKey) => {
     const data = await __privatecycle.DataService.getTodayData(dateKey);
@@ -664,6 +694,341 @@ try {
     failures.push('expected at least one recorded ovulation mark in the current month');
   }
   log('calendar day-modal entry flow OK');
+
+  // PRIVATECYC-8 B: Period + Flow must sit inside the sheet's own scrollable
+  // body and above the sticky footer, not merely inside the window. Measure
+  // the nearest overflow scroller at scrollTop 0 without scrolling a target
+  // into view first, and check Save against the footer/sheet/window.
+  const readQuickLogGeometry = async () =>
+    page.evaluate(() => {
+      const rect = (element) => {
+        if (!element) return null;
+        const box = element.getBoundingClientRect();
+        return {
+          top: box.top,
+          left: box.left,
+          right: box.right,
+          bottom: box.bottom,
+          width: box.width,
+          height: box.height,
+        };
+      };
+      const sheet = document.querySelector('[data-testid="day-modal"]');
+      const footer = document.querySelector('[data-testid="day-modal-footer"]');
+      const period = document.querySelector('[data-testid="day-modal-period-toggle"]');
+      const save = document.querySelector('[data-testid="day-modal-save"]');
+      const summary = document.querySelector('[data-testid="day-modal-mood-feelings-summary"]');
+      const scrollerFor = (element) => {
+        let parent = element?.parentElement ?? null;
+        while (parent && parent !== document.body) {
+          if (/(auto|scroll)/.test(getComputedStyle(parent).overflowY)) return parent;
+          parent = parent.parentElement;
+        }
+        return null;
+      };
+      const scroller = scrollerFor(period);
+      const scrollTop = scroller ? scroller.scrollTop : null;
+      const tags = Array.from(
+        document.querySelectorAll('[data-testid^="day-modal-mood-tag-"]')
+      ).filter((element) => !element.getAttribute('data-testid')?.endsWith('-clear'));
+      return {
+        sheet: rect(sheet),
+        footer: rect(footer),
+        period: rect(period),
+        flows: ['light', 'medium', 'heavy'].map((id) => {
+          const element = document.querySelector(`[data-testid="day-modal-flow-${id}"]`);
+          return {
+            id,
+            rect: rect(element),
+            overflow: element ? element.scrollWidth - element.clientWidth : null,
+          };
+        }),
+        save: rect(save),
+        scroller: rect(scroller),
+        scrollTop,
+        horizontalOverflow: scroller ? scroller.scrollWidth - scroller.clientWidth : null,
+        summary: rect(summary),
+        summaryOverflow: summary ? summary.scrollWidth - summary.clientWidth : null,
+        tags: tags.map((element) => ({
+          testID: element.getAttribute('data-testid'),
+          rect: rect(element),
+          overflow: element.scrollWidth - element.clientWidth,
+        })),
+      };
+    });
+
+  const assertQuickLogGeometry = (geometry, label, options = {}) => {
+    const { requireTop = false, checkMoodText = false, checkBodyFit = true } = options;
+    const { sheet, footer, scroller, period, flows, save } = geometry;
+    const viewport = page.viewportSize();
+    const where = `${label} (${viewport.width}x${viewport.height})`;
+    if (!sheet || sheet.height <= 0) {
+      failures.push(`${where}: day sheet has no layout box`);
+      return;
+    }
+    if (!scroller) {
+      failures.push(`${where}: no scrollable sheet body found`);
+      return;
+    }
+    if (!footer) {
+      failures.push(`${where}: day sheet footer not found`);
+      return;
+    }
+    if (requireTop && geometry.scrollTop !== 0) {
+      failures.push(
+        `${where}: sheet body did not open at scrollTop 0 (was ${geometry.scrollTop})`
+      );
+    }
+    if (scroller.top < sheet.top - 1 || scroller.bottom > footer.top + 1) {
+      failures.push(`${where}: sheet body overlaps the header or footer`);
+    }
+    const bodyTop = Math.max(scroller.top, sheet.top, 0);
+    const bodyBottom = Math.min(scroller.bottom, footer.top, viewport.height);
+    if (checkBodyFit && (!period || period.height <= 0)) {
+      failures.push(`${where}: Period toggle has no layout box`);
+    }
+    if (checkBodyFit && period && period.height > 0) {
+      if (period.top < bodyTop - 1 || period.bottom > bodyBottom + 1) {
+        failures.push(
+          `${where}: Period toggle is clipped by the sheet body/footer ` +
+            `(top=${Math.round(period.top)}, bottom=${Math.round(period.bottom)}, ` +
+            `visible=${Math.round(bodyTop)}..${Math.round(bodyBottom)})`
+        );
+      }
+      if (period.left < scroller.left - 1 || period.right > scroller.right + 1) {
+        failures.push(`${where}: Period toggle is horizontally clipped by the sheet body`);
+      }
+    }
+    if (geometry.flows.length !== 3) {
+      failures.push(`${where}: expected all three flow chips, found ${geometry.flows.length}`);
+    }
+    for (const flowChip of geometry.flows) {
+      if (!flowChip.rect || flowChip.rect.height <= 0) {
+        failures.push(`${where}: flow chip ${flowChip.id} has no layout box`);
+        continue;
+      }
+      if (flowChip.overflow > 1) {
+        failures.push(`${where}: flow chip ${flowChip.id} is horizontally clipped`);
+      }
+      if (
+        flowChip.rect.left < scroller.left - 1 ||
+        flowChip.rect.right > scroller.right + 1
+      ) {
+        failures.push(`${where}: flow chip ${flowChip.id} is outside the sheet body`);
+      }
+      if (
+        checkBodyFit &&
+        (flowChip.rect.top < bodyTop - 1 || flowChip.rect.bottom > bodyBottom + 1)
+      ) {
+        failures.push(
+          `${where}: flow chip ${flowChip.id} is clipped by the sheet body/footer ` +
+            `(top=${Math.round(flowChip.rect.top)}, bottom=${Math.round(
+              flowChip.rect.bottom
+            )}, visible=${Math.round(bodyTop)}..${Math.round(bodyBottom)})`
+        );
+      }
+    }
+    if (!save || save.height <= 0) {
+      failures.push(`${where}: Save button has no layout box`);
+    } else {
+      if (save.top < footer.top - 1 || save.bottom > footer.bottom + 1) {
+        failures.push(`${where}: Save button is outside the sticky footer`);
+      }
+      if (
+        save.top < 0 ||
+        save.bottom > viewport.height + 1 ||
+        save.left < sheet.left - 1 ||
+        save.right > sheet.right + 1
+      ) {
+        failures.push(`${where}: Save button is outside the sheet/window`);
+      }
+    }
+    if (footer.bottom > sheet.bottom + 1 || footer.bottom > viewport.height + 1) {
+      failures.push(`${where}: sticky footer is outside the sheet/window`);
+    }
+    if (scroller.left < -1 || scroller.right > viewport.width + 1) {
+      failures.push(`${where}: sheet body is outside the window horizontally`);
+    }
+    if (checkMoodText) {
+      if (!geometry.summary) {
+        failures.push(`${where}: feelings summary not found`);
+      } else if (geometry.summaryOverflow > 1) {
+        failures.push(`${where}: feelings summary is horizontally clipped`);
+      }
+      if (geometry.horizontalOverflow > 1) {
+        failures.push(`${where}: sheet body scrolls horizontally`);
+      }
+      for (const tag of geometry.tags) {
+        if (!tag.rect || tag.rect.height <= 0) continue;
+        if (tag.overflow > 1) {
+          failures.push(`${where}: ${tag.testID} text is horizontally clipped`);
+        }
+        if (tag.rect.left < scroller.left - 1 || tag.rect.right > scroller.right + 1) {
+          failures.push(`${where}: ${tag.testID} is outside the sheet body`);
+        }
+      }
+    }
+  };
+
+  const checkQuickLogViewport = async (width, height, label) => {
+    await page.setViewportSize({ width, height });
+    await page.getByTestId(`calendar-day-${sampleDay}`).click();
+    await page.getByTestId('day-modal').waitFor({ state: 'visible', timeout: 15_000 });
+    // Let the slide-in finish before measuring.
+    await page.waitForTimeout(500);
+    if (
+      (await page.getByTestId('day-modal-period-toggle').innerText()).trim() !== 'On'
+    ) {
+      failures.push(`quick-log: Period was not on at ${width}x${height}`);
+    }
+    if (
+      (await page.getByTestId('day-modal-period-toggle').getAttribute('aria-checked')) !== 'true'
+    ) {
+      failures.push(`quick-log: Period switch is not aria-checked at ${width}x${height}`);
+    }
+    const geometry = await readQuickLogGeometry();
+    assertQuickLogGeometry(geometry, `${label} collapsed`, { requireTop: true });
+  };
+
+  // The dirty footer is taller; measure again so Period/Flow and Save still fit.
+  // This runs before any feelings expansion, while the sheet is still at the
+  // fresh-open scroll position.
+  const checkQuickLogDirty = async (label) => {
+    await page.getByTestId('day-modal-flow-light').click();
+    await page.getByTestId('day-modal-unsaved-status').waitFor({
+      state: 'visible',
+      timeout: 5_000,
+    });
+    const geometry = await readQuickLogGeometry();
+    assertQuickLogGeometry(geometry, `${label} dirty`, { requireTop: true });
+  };
+
+  // The expanded capture may have auto-scrolled; only its horizontal content
+  // is checked here. Body/footer fit is covered before expanding.
+  const checkExpandedHorizontal = async (label) => {
+    const geometry = await readQuickLogGeometry();
+    assertQuickLogGeometry(geometry, `${label} expanded`, {
+      checkBodyFit: false,
+      checkMoodText: true,
+    });
+  };
+
+  // Explicit, named setup for the expanded text-scale measurement. The pure
+  // reader must never mutate scroll position on its own.
+  const resetSheetBodyToTop = async () => {
+    await page.evaluate(() => {
+      const sheet = document.querySelector('[data-testid="day-modal"]');
+      const period = sheet?.querySelector('[data-testid="day-modal-period-toggle"]');
+      let parent = period?.parentElement ?? null;
+      while (parent && parent !== document.body) {
+        if (/(auto|scroll)/.test(getComputedStyle(parent).overflowY)) {
+          parent.scrollTop = 0;
+          return;
+        }
+        parent = parent.parentElement;
+      }
+    });
+    await page.waitForTimeout(100);
+  };
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await checkQuickLogViewport(390, 844, '390 light');
+  await page.screenshot({ path: shot('41-quick-log-collapsed-390-light') });
+  await checkQuickLogDirty('390 light');
+  await page.screenshot({ path: shot('42-quick-log-dirty-390-light') });
+  await page.getByTestId('day-modal-mood-feelings-toggle').click();
+  await page.getByTestId('day-modal-mood-tag-calm').waitFor({ state: 'visible', timeout: 5_000 });
+  await checkExpandedHorizontal('390 light');
+  await page.screenshot({ path: shot('43-quick-log-feelings-390-light') });
+  await page.getByTestId('day-modal-close').click();
+  await page.getByTestId('dialog-button-discard-changes').click();
+  await page.getByTestId('day-modal').waitFor({ state: 'hidden', timeout: 15_000 });
+
+  await checkQuickLogViewport(320, 640, '320 light');
+  await page.screenshot({ path: shot('44-quick-log-collapsed-320-light') });
+  await checkQuickLogDirty('320 light');
+  await page.screenshot({ path: shot('45-quick-log-dirty-320-light') });
+  await page.getByTestId('day-modal-mood-feelings-toggle').click();
+  await page.getByTestId('day-modal-mood-tag-calm').waitFor({ state: 'visible', timeout: 5_000 });
+  await checkExpandedHorizontal('320 light');
+  await page.screenshot({ path: shot('46-quick-log-feelings-320-light') });
+  await page.getByTestId('day-modal-close').click();
+  await page.getByTestId('dialog-button-discard-changes').click();
+  await page.getByTestId('day-modal').waitFor({ state: 'hidden', timeout: 15_000 });
+
+  // Approximate Android font_scale=1.3 by multiplying each element's computed
+  // font size/line height. This is a web approximation, not the native scale.
+  const applyApproximateTextScale = async (factor) => {
+    const scaled = await page.evaluate((scale) => {
+      const root = document.querySelector('[data-testid="day-modal"]');
+      if (!root) return 0;
+      let count = 0;
+      for (const element of root.querySelectorAll('*')) {
+        const hasDirectText = Array.from(element.childNodes).some(
+          (node) => node.nodeType === Node.TEXT_NODE && node.textContent.trim()
+        );
+        if (!hasDirectText) continue;
+        const computed = getComputedStyle(element);
+        const fontSize = Number.parseFloat(computed.fontSize);
+        const lineHeight = Number.parseFloat(computed.lineHeight);
+        if (!Number.isFinite(fontSize) || fontSize <= 0) continue;
+        element.setAttribute('data-text-scale-saved', '1');
+        element.setAttribute('data-text-scale-font-size', element.style.fontSize || '');
+        element.setAttribute('data-text-scale-line-height', element.style.lineHeight || '');
+        element.style.fontSize = `${fontSize * scale}px`;
+        if (Number.isFinite(lineHeight)) {
+          element.style.lineHeight = `${lineHeight * scale}px`;
+        }
+        count += 1;
+      }
+      return count;
+    }, factor);
+    await page.waitForTimeout(200);
+    return scaled;
+  };
+
+  const resetApproximateTextScale = async () => {
+    await page.evaluate(() => {
+      for (const element of document.querySelectorAll('[data-text-scale-saved]')) {
+        const fontSize = element.getAttribute('data-text-scale-font-size') ?? '';
+        const lineHeight = element.getAttribute('data-text-scale-line-height') ?? '';
+        if (fontSize) element.style.fontSize = fontSize;
+        else element.style.removeProperty('font-size');
+        if (lineHeight) element.style.lineHeight = lineHeight;
+        else element.style.removeProperty('line-height');
+        element.removeAttribute('data-text-scale-saved');
+        element.removeAttribute('data-text-scale-font-size');
+        element.removeAttribute('data-text-scale-line-height');
+      }
+    });
+  };
+
+  await checkQuickLogViewport(320, 640, '320 light text130');
+  await page.getByTestId('day-modal-mood-feelings-toggle').click();
+  await page.getByTestId('day-modal-mood-tag-calm').waitFor({ state: 'visible', timeout: 5_000 });
+  const scaledTextNodes = await applyApproximateTextScale(1.3);
+  log(`quick-log: approximate 130% text scaling applied to ${scaledTextNodes} text nodes`);
+  // Deliberate setup: expanding the disclosure may scroll, so reset explicitly
+  // for the 130% body/footer measurement. The geometry reader stays pure.
+  await resetSheetBodyToTop();
+  log('quick-log: deliberately reset body to top for the expanded 130% measurement');
+  const scaledGeometry = await readQuickLogGeometry();
+  assertQuickLogGeometry(scaledGeometry, '320 light text130 expanded', {
+    requireTop: true,
+    checkBodyFit: true,
+    checkMoodText: true,
+  });
+  await page.screenshot({ path: shot('47-quick-log-text130-top-320') });
+  await page.getByTestId('day-modal-mood-feelings-summary').evaluate((element) => {
+    element.scrollIntoView({ block: 'center' });
+  });
+  await page.waitForTimeout(200);
+  await page.screenshot({ path: shot('48-quick-log-text130-feelings-320') });
+  await resetApproximateTextScale();
+  await page.getByTestId('day-modal-close').click();
+  await page.getByTestId('day-modal').waitFor({ state: 'hidden', timeout: 15_000 });
+  await page.setViewportSize({ width: 390, height: 844 });
+  log('calendar: quick-log Period/Flow/footer geometry at 390, 320 and ~130% text OK');
 
   // --- Settings: dev tools, theme toggle, export button present. ---
   await page.getByTestId('tab-settings').click();
@@ -812,8 +1177,11 @@ try {
   await page.getByTestId('day-modal').waitFor({ state: 'visible', timeout: 15_000 });
   await page.getByTestId('day-modal-symptom-cramps').click();
   await page.getByTestId('day-modal-save').click();
-  await page.getByTestId('dialog-button-ok').click();
-  await page.getByTestId('dialog').waitFor({ state: 'hidden', timeout: 15_000 });
+  await page.getByTestId('calendar-saved-feedback').waitFor({ state: 'visible', timeout: 15_000 });
+  await page.getByTestId('day-modal').waitFor({ state: 'hidden', timeout: 15_000 });
+  if (await page.getByTestId('dialog').isVisible().catch(() => false)) {
+    failures.push('clearing flow: symptom save opened a blocking day dialog');
+  }
   const enteredRow = await dayRow();
   if (!enteredRow || !enteredRow.symptoms.includes('cramps')) {
     failures.push(`clearing flow: saved day has no row with the symptom (${clearedKey})`);
@@ -831,8 +1199,11 @@ try {
   await page.getByTestId('day-modal').waitFor({ state: 'visible', timeout: 15_000 });
   await page.getByTestId('day-modal-symptom-cramps').click();
   await page.getByTestId('day-modal-save').click();
-  await page.getByTestId('dialog-button-ok').click();
-  await page.getByTestId('dialog').waitFor({ state: 'hidden', timeout: 15_000 });
+  await page.getByTestId('calendar-saved-feedback').waitFor({ state: 'visible', timeout: 15_000 });
+  await page.getByTestId('day-modal').waitFor({ state: 'hidden', timeout: 15_000 });
+  if (await page.getByTestId('dialog').isVisible().catch(() => false)) {
+    failures.push('clearing flow: symptom save opened a blocking day dialog');
+  }
   const leftoverRow = await dayRow();
   if (leftoverRow) {
     failures.push(`clearing flow: empty day row still in the DB: ${JSON.stringify(leftoverRow)}`);
@@ -861,7 +1232,7 @@ try {
 
   await page.getByTestId(`calendar-day-${dirtyKey}`).click();
   await page.getByTestId('day-modal').waitFor({ state: 'visible', timeout: 15_000 });
-  if ((await page.getByTestId('day-modal-period-toggle').innerText()).includes('No Period')) {
+  if ((await page.getByTestId('day-modal-period-toggle').innerText()).trim() !== 'On') {
     await page.getByTestId('day-modal-period-toggle').click();
   }
   await page.getByTestId('day-modal-symptom-cramps').click();
@@ -938,7 +1309,7 @@ try {
   if (!(await page.getByTestId('day-modal').isVisible())) {
     failures.push('Keep editing did not return to the open sheet');
   }
-  if (!(await page.getByTestId('day-modal-period-toggle').innerText()).includes('Period Day')) {
+  if ((await page.getByTestId('day-modal-period-toggle').innerText()).trim() !== 'On') {
     failures.push('Keep editing lost the period draft');
   }
 
@@ -1004,8 +1375,10 @@ try {
   });
   await page.getByTestId('dialog-button-save-close').click();
   await page.getByTestId('day-modal').waitFor({ state: 'hidden', timeout: 15_000 });
-  await page.getByTestId('dialog').waitFor({ state: 'visible', timeout: 15_000 });
-  await page.getByTestId('dialog-button-ok').click();
+  await page.getByTestId('calendar-saved-feedback').waitFor({ state: 'visible', timeout: 15_000 });
+  if (await page.getByTestId('dialog').isVisible().catch(() => false)) {
+    failures.push('Save & close still opened a blocking day success dialog');
+  }
   const retriedMoodRow = await rowFor(failedMoodKey);
   if (retriedMoodRow?.moodValence !== 5) {
     failures.push(`retried mood draft was not saved: ${JSON.stringify(retriedMoodRow)}`);
@@ -1236,6 +1609,33 @@ try {
     await page.screenshot({ path: shot(`14-dark-${tab}`), fullPage: true });
   }
 
+  // PRIVATECYC-8 B at the real small dark target: the quick log opens with
+  // Period/Flow visible and keeps Save reachable with the dirty footer.
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.getByTestId('tab-calendar').click();
+  if (await page.getByTestId('calendar-return-today').isVisible()) {
+    await page.getByTestId('calendar-return-today').click();
+  }
+  await page.getByTestId(`calendar-day-${todayKey}`).click();
+  await page.getByTestId('day-modal').waitFor({ state: 'visible', timeout: 15_000 });
+  await page.waitForTimeout(300);
+  const darkCollapsed = await readQuickLogGeometry();
+  assertQuickLogGeometry(darkCollapsed, '320 dark collapsed', { requireTop: true });
+  await page.screenshot({ path: shot('49-quick-log-collapsed-320-dark') });
+  await page.getByTestId('day-modal-flow-light').click();
+  await page.getByTestId('day-modal-unsaved-status').waitFor({ state: 'visible', timeout: 5_000 });
+  const darkDirty = await readQuickLogGeometry();
+  assertQuickLogGeometry(darkDirty, '320 dark dirty', { requireTop: true });
+  await page.screenshot({ path: shot('50-quick-log-dirty-320-dark') });
+  await page.getByTestId('day-modal-mood-feelings-toggle').click();
+  await page.getByTestId('day-modal-mood-tag-calm').waitFor({ state: 'visible', timeout: 5_000 });
+  await checkExpandedHorizontal('320 dark');
+  await page.screenshot({ path: shot('51-quick-log-feelings-320-dark') });
+  await page.getByTestId('day-modal-close').click();
+  await page.getByTestId('dialog').waitFor({ state: 'visible', timeout: 15_000 });
+  await page.getByTestId('dialog-button-discard-changes').click();
+  await page.getByTestId('day-modal').waitFor({ state: 'hidden', timeout: 15_000 });
+
   // PRIVATECYC-7 option B at the narrow dark target.
   await page.setViewportSize({ width: 320, height: 900 });
   await page.getByTestId('tab-calendar').click();
@@ -1388,10 +1788,17 @@ try {
   });
   await page.getByTestId('day-modal-save').click();
   await page.getByText('Could not save this day. Please try again.').waitFor();
+  if (await page.getByTestId('calendar-saved-feedback').isVisible().catch(() => false)) {
+    failures.push('failed save still showed the saved feedback');
+  }
   await page.screenshot({ path: shot('19-save-retry') });
   await page.evaluate(() => { __privatecycle.DataService.saveTodayData = window.__originalSave; });
   await page.getByTestId('day-modal-save').click();
-  await page.getByTestId('dialog-button-ok').click();
+  await page.getByTestId('calendar-saved-feedback').waitFor({ state: 'visible', timeout: 15_000 });
+  await page.getByTestId('day-modal').waitFor({ state: 'hidden', timeout: 15_000 });
+  if (await page.getByTestId('dialog').isVisible().catch(() => false)) {
+    failures.push('retried day save still opened a blocking success dialog');
+  }
   const retried = await page.evaluate(key => __privatecycle.DataService.getTodayData(key), todayKey);
   if (!retried?.isPeriod) failures.push('failed save retry lost the period selection');
   await page.goto(`http://127.0.0.1:${PROXY_PORT}/?reset=1`);
@@ -1611,7 +2018,8 @@ try {
   await page.getByTestId('day-modal-save').waitFor({ timeout: 30_000 });
   await page.getByTestId('day-modal-symptom-cramps').click();
   await page.getByTestId('day-modal-save').click();
-  await page.getByTestId('dialog-button-ok').click();
+  await page.getByTestId('calendar-saved-feedback').waitFor({ state: 'visible', timeout: 15_000 });
+  await page.getByTestId('day-modal').waitFor({ state: 'hidden', timeout: 15_000 });
   const savedFromInsights = await page.evaluate(
     (key) => __privatecycle.DataService.getTodayData(key),
     todayKey
@@ -1638,7 +2046,7 @@ try {
   );
   await page.getByTestId(`calendar-day-${sparseKeys[1]}`).click();
   await page.getByTestId('day-modal-first-run-hint').waitFor({ timeout: 15_000 });
-  if (!/Period Day/.test(await page.getByTestId('day-modal-period-toggle').innerText())) {
+  if ((await page.getByTestId('day-modal-period-toggle').innerText()).trim() !== 'On') {
     failures.push('sparse overview: last-period handoff did not pre-set Period');
   }
   await page.getByTestId('day-modal-save').click();

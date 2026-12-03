@@ -1,4 +1,5 @@
 import React from 'react';
+import { AccessibilityInfo, Platform } from 'react-native';
 import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import CalendarTab from '@/app/(tabs)/index';
 import { ThemeProvider } from '@/hooks/useTheme';
@@ -11,6 +12,7 @@ import { BackupService } from '@/services/BackupService';
 jest.setTimeout(15000);
 
 const mockRouteParams: { current: Record<string, string | undefined> } = { current: {} };
+const mockSheetOnDismiss: { current: (() => void) | null } = { current: null };
 const mockSetParams = jest.fn();
 const mockFocusLifecycle: {
   callback: null | (() => void | (() => void));
@@ -54,8 +56,9 @@ jest.mock('@/hooks/useReducedMotion', () => ({ useReducedMotion: () => true }));
 jest.mock('@/services/NotificationService', () => ({ NotificationService: { syncSchedule: jest.fn() } }));
 jest.mock('@/components/ui/Sheet', () => ({
   __esModule: true,
-  default: ({ visible, children, footer, closeTestID, onClose, dialog, busy, testID }: any) => {
+  default: ({ visible, children, footer, closeTestID, onClose, dialog, busy, testID, onDismiss }: any) => {
     if (!visible) return null;
+    mockSheetOnDismiss.current = onDismiss ?? null;
     const React = require('react');
     const ReactNative = require('react-native');
     return React.createElement(
@@ -79,6 +82,7 @@ describe('Calendar interactions', () => {
   beforeEach(() => {
     mockRouteParams.current = {};
     mockSetParams.mockClear();
+    mockSheetOnDismiss.current = null;
     mockFocusLifecycle.callback = null;
     mockFocusLifecycle.cleanup = null;
   });
@@ -124,9 +128,254 @@ describe('Calendar interactions', () => {
     fireEvent.press(screen.getByTestId('day-modal-save'));
     expect(await screen.findByText('Could not save this day. Please try again.')).toBeTruthy();
     expect(screen.getByTestId('day-modal-period-toggle').props.accessibilityState.checked).toBe(true);
+    // A failed write never claims success or dismisses the retryable entry.
+    expect(screen.queryByTestId('calendar-saved-feedback')).toBeNull();
+    expect(screen.queryByTestId('dialog')).toBeNull();
     fireEvent.press(screen.getByTestId('day-modal-save'));
     await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
     expect(save.mock.calls[1][1].isPeriod).toBe(true);
+    expect(await screen.findByTestId('calendar-saved-feedback')).toBeTruthy();
+  });
+
+  it('shows date-specific saved feedback over the calendar without a blocking dialog', async () => {
+    jest.spyOn(DataService, 'saveTodayData').mockResolvedValue(undefined);
+    const screen = renderCalendar();
+    fireEvent.press(await screen.findByTestId('calendar-log-today'));
+    fireEvent.press(screen.getByTestId('day-modal-period-toggle'));
+    fireEvent.press(screen.getByTestId('day-modal-save'));
+
+    expect(await screen.findByTestId('calendar-saved-feedback')).toBeTruthy();
+    expect(
+      screen.getByText(`${new Date().toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+      })} saved`)
+    ).toBeTruthy();
+    expect(screen.queryByTestId('day-modal-save')).toBeNull();
+    expect(screen.queryByTestId('dialog')).toBeNull();
+    expect(screen.queryByText('Day saved')).toBeNull();
+  });
+
+  it('does not revive saved feedback when a save settles after the tab blurred', async () => {
+    let finish!: () => void;
+    jest.spyOn(DataService, 'saveTodayData').mockImplementation(
+      () => new Promise<void>((resolve) => { finish = resolve; })
+    );
+    const screen = renderCalendar();
+    fireEvent.press(await screen.findByTestId('calendar-log-today'));
+    fireEvent.press(screen.getByTestId('day-modal-period-toggle'));
+    fireEvent.press(screen.getByTestId('day-modal-save'));
+    expect(await screen.findByText('Saving…')).toBeTruthy();
+
+    await act(async () => {
+      mockBlurCalendar();
+    });
+    await act(async () => {
+      finish();
+    });
+    await waitFor(() => expect(screen.queryByText('Saving…')).toBeNull());
+
+    // The row is saved, but the notice and announcement belong to the old
+    // focused scene and must not reappear over another tab.
+    expect(screen.queryByTestId('calendar-saved-feedback')).toBeNull();
+    expect(screen.queryByTestId('dialog')).toBeNull();
+    expect(screen.queryByTestId('day-modal-save')).toBeNull();
+  });
+
+  it('clears saved feedback after its own timeout', async () => {
+    jest.useFakeTimers();
+    jest.spyOn(DataService, 'saveTodayData').mockResolvedValue(undefined);
+    const screen = renderCalendar();
+    fireEvent.press(await screen.findByTestId('calendar-log-today'));
+    fireEvent.press(screen.getByTestId('day-modal-period-toggle'));
+    fireEvent.press(screen.getByTestId('day-modal-save'));
+    expect(await screen.findByTestId('calendar-saved-feedback')).toBeTruthy();
+
+    await act(async () => {
+      jest.advanceTimersByTime(7999);
+    });
+    expect(screen.getByTestId('calendar-saved-feedback')).toBeTruthy();
+    await act(async () => {
+      jest.advanceTimersByTime(1);
+    });
+    expect(screen.queryByTestId('calendar-saved-feedback')).toBeNull();
+  });
+
+  it('extends saved feedback to Android’s recommended timeout', async () => {
+    jest.useFakeTimers();
+    jest.replaceProperty(Platform, 'OS', 'android');
+    let resolveRecommended!: (value: number) => void;
+    const recommended = jest
+      .spyOn(AccessibilityInfo, 'getRecommendedTimeoutMillis')
+      .mockImplementation(
+        () => new Promise<number>((resolve) => { resolveRecommended = resolve; })
+      );
+    jest.spyOn(DataService, 'saveTodayData').mockResolvedValue(undefined);
+    const screen = renderCalendar();
+    fireEvent.press(await screen.findByTestId('calendar-log-today'));
+    fireEvent.press(screen.getByTestId('day-modal-period-toggle'));
+    fireEvent.press(screen.getByTestId('day-modal-save'));
+    expect(await screen.findByTestId('calendar-saved-feedback')).toBeTruthy();
+    expect(recommended).toHaveBeenCalledWith(8000);
+
+    await act(async () => {
+      resolveRecommended(12000);
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(8000);
+    });
+    expect(screen.getByTestId('calendar-saved-feedback')).toBeTruthy();
+    await act(async () => {
+      jest.advanceTimersByTime(4000);
+    });
+    expect(screen.queryByTestId('calendar-saved-feedback')).toBeNull();
+  });
+
+  it('cannot let a stale Android timeout result replace a newer notice', async () => {
+    jest.useFakeTimers();
+    jest.replaceProperty(Platform, 'OS', 'android');
+    const pending: Array<(value: number) => void> = [];
+    jest
+      .spyOn(AccessibilityInfo, 'getRecommendedTimeoutMillis')
+      .mockImplementation(
+        () => new Promise<number>((resolve) => { pending.push(resolve); })
+      );
+    jest.spyOn(DataService, 'saveTodayData').mockResolvedValue(undefined);
+    const screen = renderCalendar();
+    fireEvent.press(await screen.findByTestId('calendar-log-today'));
+    fireEvent.press(screen.getByTestId('day-modal-period-toggle'));
+    fireEvent.press(screen.getByTestId('day-modal-save'));
+    expect(await screen.findByTestId('calendar-saved-feedback')).toBeTruthy();
+    expect(pending).toHaveLength(1);
+
+    const todayKey = DataService.formatDateKey(new Date());
+    fireEvent.press(screen.getByTestId(`calendar-day-${todayKey}`));
+    fireEvent.press(screen.getByTestId('day-modal-period-toggle'));
+    fireEvent.press(screen.getByTestId('day-modal-save'));
+    await waitFor(() => expect(pending).toHaveLength(2));
+    expect(screen.getByTestId('calendar-saved-feedback')).toBeTruthy();
+
+    // The first entry's late recommendation must not extend the second notice.
+    await act(async () => {
+      pending[0](20000);
+    });
+    await act(async () => {
+      jest.advanceTimersByTime(8000);
+    });
+    expect(screen.queryByTestId('calendar-saved-feedback')).toBeNull();
+    await act(async () => {
+      pending[1](12000);
+    });
+  });
+
+  it('announces iOS saved feedback only after the sheet dismisses', async () => {
+    jest.replaceProperty(Platform, 'OS', 'ios');
+    const announce = jest
+      .spyOn(AccessibilityInfo, 'announceForAccessibility')
+      .mockImplementation(() => {});
+    jest.spyOn(DataService, 'saveTodayData').mockResolvedValue(undefined);
+    const screen = renderCalendar();
+    fireEvent.press(await screen.findByTestId('calendar-log-today'));
+    fireEvent.press(screen.getByTestId('day-modal-period-toggle'));
+    fireEvent.press(screen.getByTestId('day-modal-save'));
+    expect(await screen.findByTestId('calendar-saved-feedback')).toBeTruthy();
+    expect(announce).not.toHaveBeenCalled();
+
+    await act(async () => {
+      mockSheetOnDismiss.current?.();
+    });
+    const label = `${new Date().toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+    })} saved`;
+    expect(announce).toHaveBeenCalledTimes(1);
+    expect(announce).toHaveBeenCalledWith(label);
+  });
+
+  it('drops a pending iOS announcement when the entry reopens or the tab blurs', async () => {
+    jest.replaceProperty(Platform, 'OS', 'ios');
+    const announce = jest
+      .spyOn(AccessibilityInfo, 'announceForAccessibility')
+      .mockImplementation(() => {});
+    jest.spyOn(DataService, 'saveTodayData').mockResolvedValue(undefined);
+    const screen = renderCalendar();
+    fireEvent.press(await screen.findByTestId('calendar-log-today'));
+    fireEvent.press(screen.getByTestId('day-modal-period-toggle'));
+    fireEvent.press(screen.getByTestId('day-modal-save'));
+    expect(await screen.findByTestId('calendar-saved-feedback')).toBeTruthy();
+
+    // Reopening the entry invalidates the pending announcement.
+    const todayKey = DataService.formatDateKey(new Date());
+    fireEvent.press(screen.getByTestId(`calendar-day-${todayKey}`));
+    await act(async () => {
+      mockSheetOnDismiss.current?.();
+    });
+    expect(announce).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByTestId('day-modal-close'));
+    await waitFor(() => expect(screen.queryByTestId('day-modal-save')).toBeNull());
+
+    // A blur after the next save does the same.
+    fireEvent.press(screen.getByTestId(`calendar-day-${todayKey}`));
+    fireEvent.press(screen.getByTestId('day-modal-period-toggle'));
+    fireEvent.press(screen.getByTestId('day-modal-save'));
+    expect(await screen.findByTestId('calendar-saved-feedback')).toBeTruthy();
+    await act(async () => {
+      mockBlurCalendar();
+    });
+    await act(async () => {
+      mockSheetOnDismiss.current?.();
+    });
+    expect(announce).not.toHaveBeenCalled();
+  });
+
+  it('does not fail the save when the iOS announcement throws', async () => {
+    jest.replaceProperty(Platform, 'OS', 'ios');
+    const announce = jest
+      .spyOn(AccessibilityInfo, 'announceForAccessibility')
+      .mockImplementation(() => {
+        throw new Error('Native announcement unavailable');
+      });
+    jest.spyOn(DataService, 'saveTodayData').mockResolvedValue(undefined);
+    const screen = renderCalendar();
+    fireEvent.press(await screen.findByTestId('calendar-log-today'));
+    fireEvent.press(screen.getByTestId('day-modal-period-toggle'));
+    fireEvent.press(screen.getByTestId('day-modal-save'));
+    expect(await screen.findByTestId('calendar-saved-feedback')).toBeTruthy();
+    expect(screen.queryByTestId('day-modal-save')).toBeNull();
+
+    await act(async () => {
+      mockSheetOnDismiss.current?.();
+    });
+    expect(announce).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('calendar-saved-feedback')).toBeTruthy();
+    expect(screen.queryByText('Could not save this day. Please try again.')).toBeNull();
+  });
+
+  it('clears saved feedback when another day opens and when the tab blurs', async () => {
+    jest.spyOn(DataService, 'saveTodayData').mockResolvedValue(undefined);
+    const screen = renderCalendar();
+    fireEvent.press(await screen.findByTestId('calendar-log-today'));
+    fireEvent.press(screen.getByTestId('day-modal-period-toggle'));
+    fireEvent.press(screen.getByTestId('day-modal-save'));
+    expect(await screen.findByTestId('calendar-saved-feedback')).toBeTruthy();
+
+    const todayKey = DataService.formatDateKey(new Date());
+    fireEvent.press(screen.getByTestId(`calendar-day-${todayKey}`));
+    await waitFor(() => expect(screen.queryByTestId('calendar-saved-feedback')).toBeNull());
+    expect(screen.getByTestId('day-modal-save')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('day-modal-close'));
+    await waitFor(() => expect(screen.queryByTestId('day-modal-save')).toBeNull());
+
+    fireEvent.press(screen.getByTestId(`calendar-day-${todayKey}`));
+    fireEvent.press(screen.getByTestId('day-modal-period-toggle'));
+    fireEvent.press(screen.getByTestId('day-modal-save'));
+    expect(await screen.findByTestId('calendar-saved-feedback')).toBeTruthy();
+
+    await act(async () => {
+      mockBlurCalendar();
+    });
+    await waitFor(() => expect(screen.queryByTestId('calendar-saved-feedback')).toBeNull());
+    mockFocusCalendar();
   });
 
   it('guards unsaved period changes with three close actions', async () => {
@@ -190,6 +439,8 @@ describe('Calendar interactions', () => {
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
     expect(save.mock.calls[0][1].symptoms).toContain('cramps');
     await waitFor(() => expect(screen.queryByTestId('day-modal-save')).toBeNull());
+    expect(await screen.findByTestId('calendar-saved-feedback')).toBeTruthy();
+    expect(screen.queryByTestId('dialog')).toBeNull();
   });
 
   it('does not prompt for a mood that was already auto-saved', async () => {
@@ -445,6 +696,12 @@ describe('Calendar interactions', () => {
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(complete).toHaveBeenCalledWith('last-period'));
     await waitFor(() => expect(screen.queryByTestId('calendar-first-run-banner')).toBeNull());
+    expect(await screen.findByTestId('calendar-saved-feedback')).toBeTruthy();
+    expect(
+      screen.getByText('Your first forecast uses standard estimates until you log more cycles.')
+    ).toBeTruthy();
+    expect(screen.queryByText('Last period saved')).toBeNull();
+    expect(screen.queryByTestId('dialog')).toBeNull();
   });
 
   it('keeps the guided banner when the saved day is not a period', async () => {
@@ -465,6 +722,13 @@ describe('Calendar interactions', () => {
     expect(save.mock.calls[0][1].isPeriod).toBe(false);
     expect(complete).not.toHaveBeenCalled();
     expect(await screen.findByTestId('calendar-first-run-banner')).toBeTruthy();
+    expect(await screen.findByTestId('calendar-saved-feedback')).toBeTruthy();
+    expect(
+      screen.getByText(
+        'To set up your first forecast, tap the first day of your last period and turn on Period.'
+      )
+    ).toBeTruthy();
+    expect(screen.queryByTestId('dialog')).toBeNull();
   });
 
   it('skips the guided setup from the banner', async () => {
@@ -524,6 +788,7 @@ describe('Calendar interactions', () => {
     expect(
       screen.getByTestId('day-modal-mood-valence-4').props.accessibilityState.selected
     ).toBe(true);
+    fireEvent.press(screen.getByTestId('day-modal-mood-feelings-toggle'));
     expect(
       screen.getByTestId('day-modal-mood-tag-calm').props.accessibilityState.selected
     ).toBe(true);
@@ -609,7 +874,9 @@ describe('Calendar interactions', () => {
     const screen = renderCalendar();
     await waitFor(() => expect(resolvers.length).toBeGreaterThan(0));
 
-    mockBlurCalendar();
+    await act(async () => {
+      mockBlurCalendar();
+    });
     await settleReads();
     expect(screen.queryByTestId('dialog')).toBeNull();
 

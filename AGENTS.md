@@ -362,6 +362,25 @@ is a gitignored drop box for a user export — the app's normal
   `components/ui/*` primitives instead of one-off card/header styles.
 - Daily entry lives only in the Calendar day modal. Overview (`track.tsx`) and
   Insights are read-only; do not bring the old inline Track form back.
+- The day sheet is a quick log, in this order: Period + optional Flow first
+  (heading and On/Off switch on one row, `day-modal-period-toggle` keeps its
+  switch semantics, flow chips only while Period is on), then Mood faces with
+  the eight feelings behind a 44px collapsed disclosure
+  (`day-modal-mood-feelings-toggle`), then Symptoms, then Ovulation. The guided
+  last-period hint stays above Period. Every control keeps a 44px target and
+  wraps instead of clipping. The shared sheet reopens at the first field, not
+  the previous entry's scroll position.
+- Save routines in the Calendar sheet show one non-blocking, date-specific
+  saved notice over the Calendar above the tab bar (`calendar-saved-feedback`,
+  "Dec 1 saved") after persistence, refresh and dismissal. It never steals
+  focus, blocks taps, offers Undo or needs an OK; it auto-clears (8s, 10s for
+  detailed copy, or the Android accessibility recommendation), is replaced or
+  cleared by a new entry, tab blur or unmount, and a save that settles after a
+  blur must not revive it. iOS announces only after the sheet dismisses;
+  Android/web rely on the live region and must not announce twice. Guided
+  last-period saves use the same notice (with the standard-estimate copy) and
+  keep the pending banner when no period was saved. Errors stay in the sheet;
+  future-date, import and unsaved guard dialogs remain.
 - Read-only CTAs hand off through `useOpenCalendar` + `CalendarIntent`
   (`today`, `last-period`, `import`) with a fresh nonce. Calendar consumes the
   intent once, clears the route params and refreshes data before opening the

@@ -7,9 +7,11 @@ import {
   TouchableOpacity,
   PanResponder,
   Animated,
+  AccessibilityInfo,
+  Platform,
   useWindowDimensions,
 } from 'react-native';
-import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, Check, Droplets, Egg } from 'lucide-react-native';
+import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, Check, Egg } from 'lucide-react-native';
 import { DataService, DailyData } from '@/services/DataService';
 import { NotificationService } from '@/services/NotificationService';
 import { BackupService } from '@/services/BackupService';
@@ -62,6 +64,11 @@ const FLOW_LEVELS = [
   { id: 'heavy', label: 'Heavy', color: '#dc143c' },
 ];
 
+// Non-blocking saved feedback: long enough for Maestro/ TalkBack to notice,
+// short enough to clear itself. Detailed copy stays a little longer.
+const SAVED_FEEDBACK_DURATION_MS = 8000;
+const SAVED_FEEDBACK_DETAIL_DURATION_MS = 10000;
+
 // Intentional accent for ovulation marks; keeps them distinct from period pink.
 const OVULATION_COLOR = '#009688';
 
@@ -111,6 +118,7 @@ export default function CalendarTab() {
   const [editingData, setEditingData] = useState<DailyData | null>(null);
   const [entryMode, setEntryMode] = useState<'normal' | 'last-period'>('normal');
   const [moodSaved, setMoodSaved] = useState(false);
+  const [savedFeedback, setSavedFeedback] = useState<{ title: string; detail?: string } | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [persistedMood, setPersistedMood] = useState<MoodEntryValues>({
@@ -136,6 +144,12 @@ export default function CalendarTab() {
   const moodSaveQueue = useRef(Promise.resolve());
   const moodSaveRevision = useRef(0);
   const moodSavedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const savedFeedbackTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Feedback belongs to the focused Calendar scene. Blur, unmount and opening
+  // another day bump this so a save that settles later cannot repopulate it.
+  const feedbackSceneGeneration = useRef(0);
+  const feedbackDurationRequest = useRef(0);
+  const pendingFeedbackAnnouncement = useRef<{ message: string; generation: number } | null>(null);
   
   const slideAnim = useRef(new Animated.Value(0)).current;
   const nextMonthAnim = useRef(new Animated.Value(screenWidth)).current;
@@ -144,10 +158,89 @@ export default function CalendarTab() {
   useEffect(
     () => () => {
       moodSaveRevision.current += 1;
+      feedbackSceneGeneration.current += 1;
+      feedbackDurationRequest.current += 1;
+      pendingFeedbackAnnouncement.current = null;
       if (moodSavedTimer.current) clearTimeout(moodSavedTimer.current);
+      if (savedFeedbackTimer.current) clearTimeout(savedFeedbackTimer.current);
     },
     []
   );
+
+  /** Replace any older notice so a rapid second save cannot stack feedback. */
+  const showSavedFeedback = (title: string, detail?: string) => {
+    if (!focusedRef.current) return;
+    const generation = feedbackSceneGeneration.current;
+    const baseDuration = detail
+      ? SAVED_FEEDBACK_DETAIL_DURATION_MS
+      : SAVED_FEEDBACK_DURATION_MS;
+    const request = ++feedbackDurationRequest.current;
+    if (savedFeedbackTimer.current) clearTimeout(savedFeedbackTimer.current);
+    setSavedFeedback({ title, detail });
+    // Only iOS needs an explicit announcement; Android/web use the rendered
+    // live region, and announcing again duplicates the message.
+    pendingFeedbackAnnouncement.current =
+      Platform.OS === 'ios'
+        ? { message: detail ? `${title}. ${detail}` : title, generation }
+        : null;
+
+    const schedule = (duration: number) => {
+      if (request !== feedbackDurationRequest.current) return;
+      if (savedFeedbackTimer.current) clearTimeout(savedFeedbackTimer.current);
+      savedFeedbackTimer.current = setTimeout(() => {
+        if (request !== feedbackDurationRequest.current) return;
+        // Invalidate a late Android recommendation so it cannot schedule a
+        // replacement timer after this notice has already expired.
+        feedbackDurationRequest.current += 1;
+        savedFeedbackTimer.current = null;
+        pendingFeedbackAnnouncement.current = null;
+        setSavedFeedback(null);
+      }, duration);
+    };
+
+    // Start the safe default immediately, then extend only if Android's
+    // accessibility timeout recommendation asks for more time.
+    schedule(baseDuration);
+    if (
+      Platform.OS === 'android' &&
+      typeof AccessibilityInfo.getRecommendedTimeoutMillis === 'function'
+    ) {
+      try {
+        AccessibilityInfo.getRecommendedTimeoutMillis(baseDuration)
+          .then((recommended) => {
+            if (request !== feedbackDurationRequest.current) return;
+            if (!Number.isFinite(recommended) || recommended <= baseDuration) return;
+            schedule(Math.max(baseDuration, recommended));
+          })
+          .catch(() => {});
+      } catch {
+        // The default timer above is already running.
+      }
+    }
+  };
+
+  /** iOS speaks once the sheet has actually dismissed; never inside a save. */
+  const handleSheetDismiss = () => {
+    const pending = pendingFeedbackAnnouncement.current;
+    pendingFeedbackAnnouncement.current = null;
+    if (Platform.OS !== 'ios' || !pending) return;
+    if (!focusedRef.current || pending.generation !== feedbackSceneGeneration.current) return;
+    try {
+      AccessibilityInfo.announceForAccessibility?.(pending.message);
+    } catch {
+      // An announcement must never be mistaken for a failed save.
+    }
+  };
+
+  const clearSavedFeedback = () => {
+    feedbackDurationRequest.current += 1;
+    pendingFeedbackAnnouncement.current = null;
+    if (savedFeedbackTimer.current) {
+      clearTimeout(savedFeedbackTimer.current);
+      savedFeedbackTimer.current = null;
+    }
+    setSavedFeedback(null);
+  };
 
   useEffect(() => {
     const newHeight = getCalendarHeight(currentDate);
@@ -163,6 +256,11 @@ export default function CalendarTab() {
         focusedRef.current = false;
         intentRunGeneration.current += 1;
         setPendingIntent(null);
+        // Feedback belongs to the Calendar scene; leaving it must not leave a
+        // stale notice behind, and a save settling after this must not revive
+        // it or announce over another tab.
+        feedbackSceneGeneration.current += 1;
+        clearSavedFeedback();
       };
     }, [])
   );
@@ -255,6 +353,8 @@ export default function CalendarTab() {
     moodSaveRevision.current += 1;
     setCloseRequested(false);
     if (moodSavedTimer.current) clearTimeout(moodSavedTimer.current);
+    feedbackSceneGeneration.current += 1;
+    clearSavedFeedback();
     setSaveError('');
     setMoodSaved(false);
     setMoodStatus('idle');
@@ -417,6 +517,7 @@ export default function CalendarTab() {
 
   const saveModalData = async () => {
     if (!editingData || !selectedDateData || savingRef.current) return;
+    const feedbackGeneration = feedbackSceneGeneration.current;
     setCloseRequested(false);
     savingRef.current = true;
     setSaving(true);
@@ -444,28 +545,34 @@ export default function CalendarTab() {
       }
       void NotificationService.syncSchedule();
       dismissModal();
+
+      // A tab blur, a new entry or unmount bumps the scene generation. The
+      // saved row is still persisted, but stale feedback must not appear (or
+      // be announced) over whatever the user is looking at now.
+      if (!focusedRef.current || feedbackGeneration !== feedbackSceneGeneration.current) {
+        return;
+      }
+
+      // Non-blocking feedback over the refreshed Calendar replaces the old
+      // "Day saved" modal. The date comes from the entry that was just saved.
+      const savedLabel = `${parseDateKey(editingData.date).toLocaleDateString('en-US', {
+        month: 'short',
+        day: 'numeric',
+      })} saved`;
       if (wasLastPeriodEntry && !editingData.isPeriod) {
-        // The sheet already saved the mood/symptom edits; keep the setup
-        // banner visible and explain what is still missing.
-        setTimeout(
-          () => showInfo(
-            'Day saved',
-            'To set up your first forecast, tap the first day of your last period and turn on Period.'
-          ),
-          350
+        // The sheet saved the mood/symptom edits; keep the setup banner visible
+        // and explain what is still missing.
+        showSavedFeedback(
+          savedLabel,
+          'To set up your first forecast, tap the first day of your last period and turn on Period.'
         );
       } else if (completedLastPeriod) {
-        setTimeout(
-          () => showSuccess(
-            'Last period saved',
-            'Your first forecast uses standard estimates until you log more cycles.'
-          ),
-          350
+        showSavedFeedback(
+          savedLabel,
+          'Your first forecast uses standard estimates until you log more cycles.'
         );
       } else {
-        // Let the native sheet finish dismissing before presenting the dialog,
-        // otherwise the dialog can appear behind the closing modal.
-        setTimeout(() => showSuccess('Day saved', 'Your calendar is up to date.'), 350);
+        showSavedFeedback(savedLabel);
       }
     } catch (error) {
       setSaveError('Could not save this day. Please try again.');
@@ -1264,10 +1371,37 @@ export default function CalendarTab() {
         </ScrollView>
       </ScreenFade>
 
+      {/* Non-blocking saved feedback sits over the Calendar scene, above the
+          tab bar, and never intercepts taps. */}
+      {savedFeedback && (
+        <View pointerEvents="none" style={styles.savedFeedbackWrap}>
+          <View
+            testID="calendar-saved-feedback"
+            accessibilityRole="alert"
+            accessibilityLiveRegion="polite"
+            style={styles.savedFeedback}>
+            <View style={styles.savedFeedbackIcon}>
+              <Check size={16} color={theme.colors.successText} />
+            </View>
+            <View style={styles.savedFeedbackCopy}>
+              <Text style={[typography.rowTitle, { color: theme.colors.text }]}>
+                {savedFeedback.title}
+              </Text>
+              {savedFeedback.detail ? (
+                <Text style={[typography.caption, styles.savedFeedbackDetail]}>
+                  {savedFeedback.detail}
+                </Text>
+              ) : null}
+            </View>
+          </View>
+        </View>
+      )}
+
       {/* Day Details Modal */}
       <Sheet
         visible={modalVisible}
         onClose={requestCloseModal}
+        onDismiss={handleSheetDismiss}
         testID="day-modal"
         closeTestID="day-modal-close"
         busy={saving}
@@ -1332,42 +1466,38 @@ export default function CalendarTab() {
                 </View>
               )}
 
-              {/* Mood (auto-saves on every tap) */}
-              <MoodPicker
-                valence={editingData?.moodValence || 0}
-                tags={editingData?.moodTags || []}
-                saved={moodSaved}
-                onChange={handleModalMoodChange}
-                testIDPrefix="day-modal-mood"
-                compact
-              />
-
-              {/* Period Tracking */}
+              {/* Period first: the one-tap state plus optional flow. */}
               <Card style={styles.modalCard} padding={16}>
-                <Text style={styles.modalCardTitle}>Period</Text>
-                <TouchableOpacity 
-                  testID="day-modal-period-toggle"
-                  accessibilityRole="switch"
-                  accessibilityState={{ checked: Boolean(editingData?.isPeriod) }}
-                  accessibilityLabel="Period day"
-                  style={[styles.periodButton, editingData?.isPeriod && styles.periodButtonActive]}
-                  onPress={toggleModalPeriod}>
-                  <Droplets size={20} color={editingData?.isPeriod ? theme.colors.white : '#e91e63'} />
-                  <Text style={[styles.periodButtonText, editingData?.isPeriod && styles.periodButtonTextActive]}>
-                    {editingData?.isPeriod ? 'Period Day' : 'No Period'}
-                  </Text>
-                </TouchableOpacity>
+                <View style={styles.periodHeader}>
+                  <Text style={styles.periodTitle}>Period</Text>
+                  <TouchableOpacity
+                    testID="day-modal-period-toggle"
+                    accessibilityRole="switch"
+                    accessibilityState={{ checked: Boolean(editingData?.isPeriod) }}
+                    aria-checked={Boolean(editingData?.isPeriod)}
+                    accessibilityLabel="Period day"
+                    style={styles.periodSwitch}
+                    onPress={toggleModalPeriod}>
+                    <Text style={[styles.periodSwitchText, editingData?.isPeriod && styles.periodSwitchTextOn]}>
+                      {editingData?.isPeriod ? 'On' : 'Off'}
+                    </Text>
+                    <View style={[styles.switchTrack, editingData?.isPeriod && styles.switchTrackOn]}>
+                      <View style={[styles.switchThumb, editingData?.isPeriod && styles.switchThumbOn]} />
+                    </View>
+                  </TouchableOpacity>
+                </View>
 
-                {/* Flow Level */}
+                {/* Flow Level: only while Period is on. Re-tapping clears it. */}
                 {editingData?.isPeriod && (
                   <View style={styles.flowSection}>
-                    <Text style={styles.flowSectionTitle}>Flow Level</Text>
+                    <Text style={styles.flowSectionTitle}>FLOW · OPTIONAL</Text>
                     <View style={styles.flowButtons}>
                       {FLOW_LEVELS.map(level => (
                         <TouchableOpacity
                           key={level.id}
                           testID={`day-modal-flow-${level.id}`}
                           accessibilityRole="radio"
+                          accessibilityLabel={`Flow: ${level.label}`}
                           accessibilityState={{ checked: editingData.flowLevel === level.id }}
                           style={[
                             styles.flowButton,
@@ -1387,27 +1517,18 @@ export default function CalendarTab() {
                 )}
               </Card>
 
-              {/* Ovulation */}
-              <Card style={styles.modalCard} padding={16}>
-                <Text style={styles.modalCardTitle}>Ovulation</Text>
-                <TouchableOpacity
-                  testID="day-modal-ovulation-toggle"
-                  accessibilityRole="switch"
-                  accessibilityLabel="Ovulation recorded"
-                  accessibilityState={{ checked: Boolean(editingData?.isOvulation) }}
-                  style={[styles.ovulationButton, editingData?.isOvulation && styles.ovulationButtonActive]}
-                  onPress={toggleModalOvulation}>
-                  <Egg size={20} color={editingData?.isOvulation ? theme.colors.white : OVULATION_COLOR} />
-                  <Text style={[styles.ovulationButtonText, editingData?.isOvulation && styles.ovulationButtonTextActive]}>
-                    {editingData?.isOvulation ? 'Ovulation Day' : 'No Ovulation'}
-                  </Text>
-                </TouchableOpacity>
-                {!editingData?.isOvulation && selectedDateData && getOvulationHint(selectedDateData.date) && (
-                  <Text testID="day-modal-ovulation-hint" style={styles.ovulationHint}>
-                    {getOvulationHint(selectedDateData.date)}
-                  </Text>
-                )}
-              </Card>
+              {/* Mood (auto-saves on every tap); feelings collapse by default. */}
+              <MoodPicker
+                key={editingData?.date ?? 'none'}
+                valence={editingData?.moodValence || 0}
+                tags={editingData?.moodTags || []}
+                saved={moodSaved}
+                onChange={handleModalMoodChange}
+                testIDPrefix="day-modal-mood"
+                compact
+                collapsibleFeelings
+                feelingsResetKey={editingData?.date}
+              />
 
               {/* Symptoms */}
               <Card style={styles.modalCard} padding={16}>
@@ -1436,6 +1557,28 @@ export default function CalendarTab() {
                   ))}
                 </View>
               </Card>
+
+              {/* Ovulation */}
+              <Card style={styles.modalCard} padding={16}>
+                <Text style={styles.modalCardTitle}>Ovulation</Text>
+                <TouchableOpacity
+                  testID="day-modal-ovulation-toggle"
+                  accessibilityRole="switch"
+                  accessibilityLabel="Ovulation recorded"
+                  accessibilityState={{ checked: Boolean(editingData?.isOvulation) }}
+                  style={[styles.ovulationButton, editingData?.isOvulation && styles.ovulationButtonActive]}
+                  onPress={toggleModalOvulation}>
+                  <Egg size={20} color={editingData?.isOvulation ? theme.colors.white : OVULATION_COLOR} />
+                  <Text style={[styles.ovulationButtonText, editingData?.isOvulation && styles.ovulationButtonTextActive]}>
+                    {editingData?.isOvulation ? 'Ovulation Day' : 'No Ovulation'}
+                  </Text>
+                </TouchableOpacity>
+                {!editingData?.isOvulation && selectedDateData && getOvulationHint(selectedDateData.date) && (
+                  <Text testID="day-modal-ovulation-hint" style={styles.ovulationHint}>
+                    {getOvulationHint(selectedDateData.date)}
+                  </Text>
+                )}
+              </Card>
       </Sheet>
       <DialogComponent />
     </View>
@@ -1446,6 +1589,42 @@ const createStyles = (theme: any) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: theme.colors.background,
+  },
+  savedFeedbackWrap: {
+    position: 'absolute',
+    left: spacing.xxl,
+    right: spacing.xxl,
+    bottom: spacing.base,
+    zIndex: 30,
+    elevation: 30,
+  },
+  savedFeedback: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.base,
+    backgroundColor: theme.colors.surface,
+    borderRadius: radii.card,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.base,
+    ...cardShadow(theme),
+  },
+  savedFeedbackIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: theme.colors.successSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  savedFeedbackCopy: {
+    flex: 1,
+    minWidth: 0,
+  },
+  savedFeedbackDetail: {
+    color: theme.colors.textSecondary,
+    marginTop: 2,
   },
   welcomeActions: {
     gap: spacing.sm,
@@ -1820,47 +1999,78 @@ const createStyles = (theme: any) => StyleSheet.create({
     color: theme.colors.text,
     marginBottom: 14,
   },
-  periodButton: {
+  periodHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    padding: 14,
-    borderRadius: radii.button,
-    borderWidth: 1.5,
-    borderColor: theme.colors.primary,
-    backgroundColor: theme.colors.primarySoft,
+    justifyContent: 'space-between',
+    gap: spacing.base,
   },
-  periodButtonActive: {
-    backgroundColor: theme.colors.primary,
+  periodTitle: {
+    ...typography.cardTitle,
+    color: theme.colors.text,
+    flexShrink: 1,
   },
-  periodButtonText: {
-    fontSize: 14,
+  periodSwitch: {
+    minHeight: 44,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    paddingLeft: spacing.base,
+  },
+  periodSwitchText: {
+    fontSize: 12,
     fontWeight: '700',
-    color: theme.colors.primary,
-    marginLeft: 8,
+    color: theme.colors.textSecondary,
   },
-  periodButtonTextActive: {
-    color: '#fff',
+  periodSwitchTextOn: {
+    color: theme.colors.primaryText,
+  },
+  switchTrack: {
+    width: 52,
+    height: 30,
+    borderRadius: radii.pill,
+    backgroundColor: theme.colors.secondary,
+    borderWidth: 1,
+    borderColor: theme.colors.borderStrong,
+    padding: 3,
+    justifyContent: 'center',
+  },
+  switchTrackOn: {
+    backgroundColor: theme.colors.primary,
+    borderColor: theme.colors.primary,
+  },
+  switchThumb: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: theme.colors.surface,
+    ...cardShadow(theme),
+  },
+  switchThumbOn: {
+    alignSelf: 'flex-end',
+    backgroundColor: theme.colors.white,
   },
   flowSection: {
     marginTop: 16,
   },
   flowSectionTitle: {
-    ...typography.rowTitle,
+    ...typography.micro,
     color: theme.colors.textSecondary,
     marginBottom: 9,
   },
   flowButtons: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: spacing.sm,
   },
   flowButton: {
-    flex: 1,
-    padding: 11,
-    marginHorizontal: 4,
+    flexGrow: 1,
+    flexBasis: 72,
+    minHeight: 44,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 10,
     borderRadius: radii.sm,
     alignItems: 'center',
-    minHeight: 44,
     justifyContent: 'center',
     backgroundColor: theme.colors.secondary,
     borderWidth: 1,

@@ -47,12 +47,35 @@ appId: com.ncan.privatecycle.dev
     id: 'tab-calendar'
 - assertVisible: 'Period Calendar'
 
-# Open a day in the Calendar modal: mood auto-saves, then save the entry.
+# Open a day in the Calendar modal: the compact quick-log sheet puts Period and
+# Flow first, then the mood faces with feelings behind a disclosure, then
+# Symptoms and Ovulation. Saving shows non-blocking feedback over the calendar.
 - tapOn:
     id: 'calendar-prev-month'
 - tapOn: '15'
 - assertVisible:
     id: 'day-modal'
+- runFlow:
+    when:
+      visible:
+        id: 'day-modal-period-toggle'
+        checked: false
+    commands:
+      - tapOn:
+          id: 'day-modal-period-toggle'
+- assertVisible:
+    id: 'day-modal-period-toggle'
+    checked: true
+- scrollUntilVisible:
+    element:
+      id: 'day-modal-mood-feelings-toggle'
+    direction: DOWN
+- tapOn:
+    id: 'day-modal-mood-feelings-toggle'
+- scrollUntilVisible:
+    element:
+      id: 'day-modal-mood-tag-calm'
+    direction: DOWN
 - tapOn:
     id: 'day-modal-mood-tag-calm'
 - extendedWaitUntil:
@@ -61,25 +84,18 @@ appId: com.ncan.privatecycle.dev
     timeout: 15000
 - scrollUntilVisible:
     element:
-      id: 'day-modal-period-toggle'
-    direction: DOWN
-- runFlow:
-    when:
-      visible: 'No Period'
-    commands:
-      - tapOn:
-          id: 'day-modal-period-toggle'
-- scrollUntilVisible:
-    element:
       id: 'day-modal-symptom-cramps'
     direction: DOWN
 - tapOn:
     id: 'day-modal-symptom-cramps'
 - tapOn:
     id: 'day-modal-save'
-- assertVisible: 'Day saved'
-- tapOn:
-    id: 'dialog-button-ok'
+- extendedWaitUntil:
+    visible:
+      id: 'calendar-saved-feedback'
+    timeout: 15000
+- assertNotVisible:
+    id: 'dialog'
 
 - tapOn:
     id: 'tab-overview'

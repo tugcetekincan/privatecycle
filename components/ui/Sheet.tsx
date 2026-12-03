@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import type { ScrollViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { X } from 'lucide-react-native';
 import { useTheme } from '@/hooks/useTheme';
@@ -22,15 +23,26 @@ interface SheetProps {
   dialogOpen?: boolean;
   /** Inline confirmation layered over this sheet without a nested Modal. */
   dialog?: React.ReactNode;
+  /** After the native modal has fully dismissed (iOS); not called on web. */
+  onDismiss?: () => void;
 }
 
 /** Shared entry sheet: reachable actions above the system bar and keyboard. */
-export default function Sheet({ visible, title, subtitle, testID, closeTestID, onClose, children, footer, compact = false, busy = false, dialogOpen = false, dialog }: SheetProps) {
+export default function Sheet({ visible, title, subtitle, testID, closeTestID, onClose, children, footer, compact = false, busy = false, dialogOpen = false, dialog, onDismiss }: SheetProps) {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   const reducedMotion = useReducedMotion();
+  const scrollRef = useRef<ScrollViewInstance>(null);
+
+  // A quick-log sheet always opens at its first field, never at the previous
+  // entry's scroll position.
+  useEffect(() => {
+    if (!visible) return;
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+  }, [visible]);
+
   return (
-    <Modal visible={visible} transparent animationType={reducedMotion ? 'none' : 'slide'} onRequestClose={onClose} statusBarTranslucent navigationBarTranslucent>
+    <Modal visible={visible} transparent animationType={reducedMotion ? 'none' : 'slide'} onRequestClose={onClose} onDismiss={onDismiss} statusBarTranslucent navigationBarTranslucent>
       <KeyboardAvoidingView style={styles.overlay} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View
           testID={testID}
@@ -57,6 +69,7 @@ export default function Sheet({ visible, title, subtitle, testID, closeTestID, o
             </TouchableOpacity>
           </View>
           <ScrollView
+            ref={scrollRef}
             style={styles.scroll}
             contentContainerStyle={styles.content}
             keyboardShouldPersistTaps="handled"
@@ -64,7 +77,7 @@ export default function Sheet({ visible, title, subtitle, testID, closeTestID, o
             pointerEvents={busy ? 'none' : 'auto'}>
             {children}
           </ScrollView>
-          <View style={[styles.footer, { backgroundColor: theme.colors.surface, borderTopColor: theme.colors.border, paddingBottom: Math.max(insets.bottom, spacing.lg) }]}>
+          <View testID={`${testID}-footer`} style={[styles.footer, { backgroundColor: theme.colors.surface, borderTopColor: theme.colors.border, paddingBottom: Math.max(insets.bottom, spacing.lg) }]}>
             {footer}
           </View>
         </View>
