@@ -1499,9 +1499,114 @@ try {
     timeout: 15_000,
   });
 
-  // A direct reload of /private must show the gate, not the calendar.
+  // Persisted lockout: five failures survive a real reload and count down.
+  await page.getByTestId('private-lock').click();
+  await page.getByTestId('private-pin-input').waitFor({ state: 'visible', timeout: 15_000 });
+  for (let attempt = 1; attempt <= 5; attempt += 1) {
+    await page.getByTestId('private-pin-input').fill('0000');
+    await page.getByTestId('private-pin-unlock').click();
+    if (attempt < 5) {
+      await page.waitForFunction(
+        () => {
+          const input = document.querySelector('[data-testid="private-pin-input"]');
+          const error = document.querySelector('[data-testid="private-pin-error"]');
+          return (
+            input &&
+            input.value === '' &&
+            error &&
+            /Incorrect PIN\./.test(error.textContent || '')
+          );
+        },
+        { timeout: 15_000 }
+      );
+    } else {
+      await page.getByTestId('private-lockout-panel').waitFor({
+        state: 'visible',
+        timeout: 15_000,
+      });
+    }
+  }
+
+  const lockoutTitle = (await page.getByTestId('private-lockout-title').innerText()).trim();
+  const firstCountdown = Number((lockoutTitle.match(/(\d+)s$/) || [])[1]);
+  const unlockLabel = (await page.getByTestId('private-pin-unlock').innerText()).trim();
+  const unlockDisabled =
+    (await page.getByTestId('private-pin-unlock').getAttribute('aria-disabled')) === 'true';
+  if (!/^Try again in \d+s$/.test(lockoutTitle) || firstCountdown <= 0) {
+    failures.push(`private lockout title: "${lockoutTitle}"`);
+  }
+  if (!/^Unlock in \d+s$/.test(unlockLabel) || !unlockDisabled) {
+    failures.push(`private lockout action was not muted/disabled: "${unlockLabel}"`);
+  }
+  if (await page.getByTestId('private-pin-input').isEditable()) {
+    failures.push('private lockout left the PIN field editable');
+  }
+  await page.screenshot({ path: shot('13b-private-lockout') });
+
+  await page.waitForTimeout(1200);
+  const secondCountdown = Number(
+    ((await page.getByTestId('private-lockout-title').innerText()).match(/(\d+)s$/) || [])[1]
+  );
+  if (!(secondCountdown < firstCountdown)) {
+    failures.push(
+      `private lockout countdown did not tick: ${firstCountdown}s -> ${secondCountdown}s`
+    );
+  }
+
+  // Real restart must keep the wait rather than show a clean form.
+  await page.reload({ waitUntil: 'domcontentloaded', timeout: 120_000 });
+  await page.getByTestId('private-lockout-panel').waitFor({
+    state: 'visible',
+    timeout: 180_000,
+  });
+  if (await page.getByTestId('private-pin-input').isEditable()) {
+    failures.push('private lockout was lost across a real reload');
+  }
+  await page.screenshot({ path: shot('13c-private-lockout-reload') });
+
+  // Dark checks while the persisted wait is still active.
+  const originalViewport = page.viewportSize();
+  await page.evaluate(() => localStorage.setItem('theme_preference', 'dark'));
+  await page.reload({ waitUntil: 'domcontentloaded', timeout: 120_000 });
+  await page.getByTestId('private-lockout-panel').waitFor({
+    state: 'visible',
+    timeout: 180_000,
+  });
+  await page.screenshot({ path: shot('13e-private-lockout-dark-390') });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.reload({ waitUntil: 'domcontentloaded', timeout: 120_000 });
+  await page.getByTestId('private-lockout-panel').waitFor({
+    state: 'visible',
+    timeout: 180_000,
+  });
+  await page.screenshot({ path: shot('13f-private-lockout-dark-320') });
+  await page.setViewportSize(originalViewport);
+  await page.evaluate(() => localStorage.removeItem('theme_preference'));
+  await page.reload({ waitUntil: 'domcontentloaded', timeout: 120_000 });
+  await page.getByTestId('private-lockout-panel').waitFor({
+    state: 'visible',
+    timeout: 180_000,
+  });
+
+  // Expiry uses a real UI condition: the persisted wait must end on its own.
+  // No synthetic clock is installed, so later smoke steps keep their normal
+  // timer semantics.
+  await page.getByTestId('private-lockout-panel').waitFor({
+    state: 'hidden',
+    timeout: 45_000,
+  });
+  if (!(await page.getByTestId('private-pin-input').isEditable())) {
+    failures.push('private lockout did not re-enable the PIN field at expiry');
+  }
+  await page.screenshot({ path: shot('13d-private-lockout-expired') });
+  log('private calendar: persisted lockout, reload and expiry OK');
+
+  // The expiry write is persisted, so a reload starts with a usable form.
   await page.reload({ waitUntil: 'domcontentloaded', timeout: 120_000 });
   await page.getByTestId('private-pin-input').waitFor({ state: 'visible', timeout: 180_000 });
+  if (!(await page.getByTestId('private-pin-input').isEditable())) {
+    failures.push('private lockout stayed active after the clock-verified expiry');
+  }
   await page.getByTestId('private-pin-input').fill('1234');
   await page.getByTestId('private-pin-unlock').click();
   await page.getByTestId(`private-day-logged-${todayKey}`).waitFor({

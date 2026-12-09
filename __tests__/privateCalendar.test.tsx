@@ -3,6 +3,7 @@ import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
 import PrivateCalendar from '@/components/PrivateCalendar';
 import { ThemeProvider } from '@/hooks/useTheme';
 import { DataService } from '@/services/DataService';
+import { PrivateAccessService } from '@/services/PrivateAccessService';
 
 jest.setTimeout(15000);
 
@@ -267,5 +268,88 @@ describe('Private calendar day sheet', () => {
     expect(screen.getByTestId('private-note-input').props.value).toBe('stored note');
     expect(screen.getByTestId('private-day-activity').props.value).toBe(true);
     expect(screen.getByTestId('private-day-save').props.accessibilityState.disabled).toBe(false);
+  });
+
+  it('shows the persisted wait in Change PIN and disables its controls', async () => {
+    jest.spyOn(DataService, 'getIntimateData').mockResolvedValue({});
+    jest
+      .spyOn(PrivateAccessService, 'getStatus')
+      .mockResolvedValue({ state: 'locked', retryAfterMs: 24_000 });
+    const screen = renderPrivateCalendar();
+    await screen.findByTestId('private-calendar');
+
+    fireEvent.press(screen.getByTestId('private-change-pin'));
+    await screen.findByTestId('private-change-pin-modal');
+    expect(await screen.findByTestId('private-change-pin-lockout-panel')).toBeTruthy();
+    expect(screen.getByText('Try again in 24s')).toBeTruthy();
+    expect(screen.getByTestId('private-change-pin-current').props.editable).toBe(false);
+    expect(screen.getByTestId('private-change-pin-new').props.editable).toBe(false);
+    expect(
+      screen.getByTestId('private-change-pin-save').props.accessibilityState.disabled
+    ).toBe(true);
+    expect(screen.getByText('Update in 24s')).toBeTruthy();
+
+    // Closing remains possible while locked; only an in-flight save blocks it.
+    fireEvent.press(screen.getByTestId('private-change-pin-close'));
+    await waitFor(() =>
+      expect(screen.queryByTestId('private-change-pin-modal')).toBeNull()
+    );
+  });
+
+  it('does not expose a stale ready Change PIN while a reopen read is pending', async () => {
+    jest.spyOn(DataService, 'getIntimateData').mockResolvedValue({});
+    let resolveSecond: (value: { state: 'locked'; retryAfterMs: number }) => void =
+      () => undefined;
+    const second = new Promise<{ state: 'locked'; retryAfterMs: number }>(resolve => {
+      resolveSecond = resolve;
+    });
+    jest
+      .spyOn(PrivateAccessService, 'getStatus')
+      .mockResolvedValueOnce({ state: 'ready' })
+      .mockReturnValueOnce(second);
+    const screen = renderPrivateCalendar();
+    await screen.findByTestId('private-calendar');
+
+    fireEvent.press(screen.getByTestId('private-change-pin'));
+    await screen.findByTestId('private-change-pin-modal');
+    await waitFor(() =>
+      expect(screen.getByTestId('private-change-pin-current').props.editable).toBe(true)
+    );
+    fireEvent.press(screen.getByTestId('private-change-pin-close'));
+    await waitFor(() =>
+      expect(screen.queryByTestId('private-change-pin-modal')).toBeNull()
+    );
+
+    fireEvent.press(screen.getByTestId('private-change-pin'));
+    await screen.findByTestId('private-change-pin-modal');
+    expect(screen.getByTestId('private-change-pin-current').props.editable).toBe(false);
+
+    act(() => {
+      resolveSecond({ state: 'locked', retryAfterMs: 4000 });
+    });
+    expect(await screen.findByTestId('private-change-pin-lockout-panel')).toBeTruthy();
+    expect(screen.getByTestId('private-change-pin-current').props.editable).toBe(false);
+  });
+
+  it('keeps Change PIN closed on a storage read failure and retries', async () => {
+    jest.spyOn(DataService, 'getIntimateData').mockResolvedValue({});
+    jest
+      .spyOn(PrivateAccessService, 'getStatus')
+      .mockResolvedValueOnce({ state: 'unavailable' })
+      .mockResolvedValue({ state: 'ready' });
+    const screen = renderPrivateCalendar();
+    await screen.findByTestId('private-calendar');
+
+    fireEvent.press(screen.getByTestId('private-change-pin'));
+    await screen.findByTestId('private-change-pin-modal');
+    expect(
+      await screen.findByText('Private access is temporarily unavailable. Try again.')
+    ).toBeTruthy();
+    expect(screen.getByTestId('private-change-pin-current').props.editable).toBe(false);
+
+    fireEvent.press(screen.getByTestId('private-change-pin-retry'));
+    await waitFor(() =>
+      expect(screen.getByTestId('private-change-pin-current').props.editable).toBe(true)
+    );
   });
 });

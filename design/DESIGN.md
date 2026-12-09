@@ -493,6 +493,14 @@ The calendar is a signature surface; these are its rules.
   keeps the draft and shows the error.
 - PIN gate: centered card, shield icon tile, 28/800 title, 13/19 explanation,
   PIN inputs, primary action; error text in `error`.
+- Persisted lockout uses a compact tinted status panel above the disabled PIN
+  input: literal `PLEASE WAIT`, `Try again in {n}s`, the persistence sentence,
+  and a muted disabled action `Unlock in {n}s`. Keep the existing lock tile,
+  title, subtitle and Forgot PIN?. Copy stays neutral and private-only. The
+  countdown is visual text, not announced every second; announce the pause once
+  and the ready state once. The same panel/disabled treatment applies to the
+  Change PIN current-PIN check. Storage failures use the non-destructive
+  “Private access is temporarily unavailable. Try again.” state.
 - Keep the native screenshot protection and lock-on-background behavior.
 
 ## 8. Motion

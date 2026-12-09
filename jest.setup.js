@@ -51,7 +51,7 @@ jest.mock('expo-crypto', () => ({
 }));
 
 jest.mock('expo-secure-store', () => {
-  const store = new Map();
+  const store = (globalThis.__privateSecureStore ||= new Map());
   return {
     getItemAsync: jest.fn(async key => store.get(key) ?? null),
     setItemAsync: jest.fn(async (key, value) => {

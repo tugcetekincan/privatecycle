@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Keyboard,
+  Platform,
   ScrollView,
   StyleSheet,
   Switch,
@@ -26,6 +28,8 @@ import ScreenFade from '@/components/ui/ScreenFade';
 import Sheet from '@/components/ui/Sheet';
 import PrimaryButton from '@/components/ui/PrimaryButton';
 import SectionHeader from '@/components/ui/SectionHeader';
+import PrivateLockoutPanel from '@/components/PrivateLockoutPanel';
+import { usePrivateAccessStatus } from '@/hooks/usePrivateAccessStatus';
 import { useDialog } from '@/hooks/useDialog';
 import { usePrivateGate } from '@/components/PrivateGate';
 import { usePrivateScreenProtection } from '@/hooks/usePrivateScreenProtection';
@@ -33,7 +37,10 @@ import { DataService } from '@/services/DataService';
 import type { IntimateData, ProtectionMethod } from '@/services/DataService';
 import { formatDateKey, isAfterToday, parseDateKey } from '@/services/dateKey';
 import { PROTECTION_OPTIONS, summarizeIntimacy } from '@/services/IntimacyService';
-import { PrivateAccessService } from '@/services/PrivateAccessService';
+import {
+  PrivateAccessService,
+  PRIVATE_ACCESS_UNAVAILABLE_MESSAGE,
+} from '@/services/PrivateAccessService';
 import {
   privateEntryDirtyGroups,
   privateEntryValuesFromDraft,
@@ -100,7 +107,33 @@ export default function PrivateCalendar() {
   const [newPin, setNewPin] = useState('');
   const [confirmPin, setConfirmPin] = useState('');
   const [pinError, setPinError] = useState('');
+  const [pinUnavailable, setPinUnavailable] = useState(false);
   const [pinBusy, setPinBusy] = useState(false);
+  const pinBusyRef = useRef(false);
+  const mountedRef = useRef(true);
+
+  const {
+    state: pinAccessStatus,
+    refresh: refreshPinAccessStatus,
+    announcement: pinAnnouncement,
+    readyRef: pinReadyRef,
+  } = usePrivateAccessStatus(changePinVisible);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (
+      changePinVisible &&
+      (pinAccessStatus.phase === 'locked' || pinAccessStatus.phase === 'unavailable')
+    ) {
+      Keyboard.dismiss();
+    }
+  }, [changePinVisible, pinAccessStatus.phase]);
 
   const loadData = useCallback(async () => {
     const next = await DataService.getIntimateData();
@@ -321,15 +354,18 @@ export default function PrivateCalendar() {
     setNewPin('');
     setConfirmPin('');
     setPinError('');
+    setPinUnavailable(false);
     setChangePinVisible(true);
   }
 
   function closeChangePin() {
-    if (pinBusy) return;
+    if (pinBusyRef.current) return;
     setChangePinVisible(false);
   }
 
   async function saveNewPin() {
+    if (pinBusyRef.current) return;
+    if (!pinReadyRef.current || pinUnavailable) return;
     if (!isValidPin(currentPin)) {
       setPinError(`Enter your current ${PIN_MIN_LENGTH}–${PIN_MAX_LENGTH} digit PIN.`);
       return;
@@ -343,29 +379,39 @@ export default function PrivateCalendar() {
       return;
     }
 
+    pinBusyRef.current = true;
     setPinBusy(true);
     setPinError('');
+    setPinUnavailable(false);
     try {
       const result = await PrivateAccessService.changePin(currentPin, newPin);
+      if (!mountedRef.current) return;
       if (!result.ok) {
         if (result.reason === 'locked') {
-          const seconds = Math.max(1, Math.ceil((result.retryAfterMs ?? 0) / 1000));
-          setPinError(`Too many attempts. Try again in ${seconds}s.`);
+          setCurrentPin('');
+          await refreshPinAccessStatus();
         } else if (result.reason === 'missing') {
           setPinError('No PIN is set. Reopen the private calendar.');
+        } else if (result.reason === 'unavailable') {
+          setPinUnavailable(true);
+          setPinError(PRIVATE_ACCESS_UNAVAILABLE_MESSAGE);
+          await refreshPinAccessStatus();
         } else {
           setPinError('Current PIN is incorrect.');
+          await refreshPinAccessStatus();
         }
         return;
       }
 
       setChangePinVisible(false);
       showSuccess('PIN updated', 'Use the new PIN the next time you open the private calendar.');
-    } catch (error) {
-      console.error('Error changing private PIN:', error);
-      setPinError('Could not update the PIN. Please try again.');
+    } catch {
+      if (!mountedRef.current) return;
+      setPinUnavailable(true);
+      setPinError(PRIVATE_ACCESS_UNAVAILABLE_MESSAGE);
     } finally {
-      setPinBusy(false);
+      pinBusyRef.current = false;
+      if (mountedRef.current) setPinBusy(false);
     }
   }
 
@@ -404,6 +450,17 @@ export default function PrivateCalendar() {
     day: 'numeric',
   });
   const existingEntry = selectedDate ? data[formatDateKey(selectedDate)] : undefined;
+  const pinLocked = changePinVisible && pinAccessStatus.phase === 'locked';
+  const pinChecking = changePinVisible && pinAccessStatus.phase === 'loading';
+  const pinAccessUnavailable =
+    changePinVisible &&
+    (pinUnavailable || pinAccessStatus.phase === 'unavailable');
+  const pinEntryDisabled =
+    pinBusy || pinLocked || pinChecking || pinAccessUnavailable;
+  const pinLockoutSeconds =
+    pinAccessStatus.phase === 'locked'
+      ? Math.max(1, Math.ceil(pinAccessStatus.retryAfterMs / 1000))
+      : 0;
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
@@ -649,21 +706,54 @@ export default function PrivateCalendar() {
         onClose={closeChangePin}
         testID="private-change-pin-modal"
         closeTestID="private-change-pin-close"
+        busy={pinBusy}
         title="Change PIN"
         subtitle="Choose a 4–6 digit PIN you can remember"
-        footer={<PrimaryButton testID="private-change-pin-save" title={pinBusy ? 'Updating…' : 'Update PIN'} loading={pinBusy} onPress={saveNewPin} />}>
+        footer={
+          <PrimaryButton
+            testID="private-change-pin-save"
+            title={
+              pinLocked
+                ? `Update in ${pinLockoutSeconds}s`
+                : pinBusy
+                  ? 'Updating…'
+                  : 'Update PIN'
+            }
+            loading={pinBusy}
+            disabled={pinEntryDisabled}
+            onPress={saveNewPin}
+          />
+        }>
+              {Platform.OS !== 'ios' ? (
+                <Text
+                  testID="private-change-pin-announcement"
+                  accessibilityLiveRegion="polite"
+                  style={styles.srOnly}>
+                  {pinAnnouncement}
+                </Text>
+              ) : null}
+
+              {pinLocked ? (
+                <View style={styles.changePinStatusWrap}>
+                  <PrivateLockoutPanel
+                    retryAfterMs={pinAccessStatus.retryAfterMs}
+                    testIDPrefix="private-change-pin-lockout"
+                  />
+                </View>
+              ) : null}
+
               <Text style={styles.label}>CURRENT PIN</Text>
               <TextInput
                 testID="private-change-pin-current"
                 accessibilityLabel="Current PIN"
-                style={styles.input}
+                style={[styles.input, pinEntryDisabled && styles.inputDisabled]}
                 value={currentPin}
                 onChangeText={value => setCurrentPin(sanitizePin(value))}
                 secureTextEntry
                 autoComplete="off"
                 keyboardType="number-pad"
                 maxLength={PIN_MAX_LENGTH}
-                editable={!pinBusy}
+                editable={!pinEntryDisabled}
                 placeholder="Current PIN"
                 placeholderTextColor={theme.colors.textSecondary}
               />
@@ -672,14 +762,14 @@ export default function PrivateCalendar() {
               <TextInput
                 testID="private-change-pin-new"
                 accessibilityLabel="New PIN"
-                style={styles.input}
+                style={[styles.input, pinEntryDisabled && styles.inputDisabled]}
                 value={newPin}
                 onChangeText={value => setNewPin(sanitizePin(value))}
                 secureTextEntry
                 autoComplete="off"
                 keyboardType="number-pad"
                 maxLength={PIN_MAX_LENGTH}
-                editable={!pinBusy}
+                editable={!pinEntryDisabled}
                 placeholder={`${PIN_MIN_LENGTH}–${PIN_MAX_LENGTH} digits`}
                 placeholderTextColor={theme.colors.textSecondary}
               />
@@ -688,21 +778,37 @@ export default function PrivateCalendar() {
               <TextInput
                 testID="private-change-pin-confirm"
                 accessibilityLabel="Confirm new PIN"
-                style={styles.input}
+                style={[styles.input, pinEntryDisabled && styles.inputDisabled]}
                 value={confirmPin}
                 onChangeText={value => setConfirmPin(sanitizePin(value))}
                 secureTextEntry
                 autoComplete="off"
                 keyboardType="number-pad"
                 maxLength={PIN_MAX_LENGTH}
-                editable={!pinBusy}
+                editable={!pinEntryDisabled}
                 placeholder="Repeat the new PIN"
                 placeholderTextColor={theme.colors.textSecondary}
                 onSubmitEditing={saveNewPin}
                 returnKeyType="done"
               />
 
-              {pinError ? (
+              {pinAccessUnavailable ? (
+                <>
+                  <Text testID="private-change-pin-error" style={styles.errorText}>
+                    {PRIVATE_ACCESS_UNAVAILABLE_MESSAGE}
+                  </Text>
+                  <TouchableOpacity
+                    testID="private-change-pin-retry"
+                    style={styles.retryButton}
+                    onPress={() => {
+                      setPinUnavailable(false);
+                      void refreshPinAccessStatus();
+                    }}
+                    accessibilityRole="button">
+                    <Text style={styles.retryText}>Try again</Text>
+                  </TouchableOpacity>
+                </>
+              ) : pinError ? (
                 <Text testID="private-change-pin-error" style={styles.errorText}>
                   {pinError}
                 </Text>
@@ -1042,12 +1148,38 @@ const createStyles = (theme: any) =>
       color: theme.colors.text,
       marginHorizontal: 20,
     },
+    inputDisabled: {
+      opacity: 0.58,
+    },
+    changePinStatusWrap: {
+      marginHorizontal: 20,
+      marginTop: 10,
+    },
     errorText: {
       ...typography.caption,
       lineHeight: 16,
       color: theme.colors.error,
       marginHorizontal: 20,
       marginTop: 10,
+    },
+    retryButton: {
+      minHeight: 44,
+      marginHorizontal: 20,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    retryText: {
+      color: theme.colors.primaryText,
+      fontSize: 13,
+      fontWeight: '700',
+    },
+    srOnly: {
+      position: 'absolute',
+      width: 1,
+      height: 1,
+      left: -10000,
+      opacity: 0,
+      overflow: 'hidden',
     },
     unsavedRow: {
       flexDirection: 'row',

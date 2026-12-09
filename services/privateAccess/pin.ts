@@ -10,10 +10,17 @@ export const PIN_MIN_LENGTH = 4;
 export const PIN_MAX_LENGTH = 6;
 export const PIN_PATTERN = /^\d{4,6}$/;
 
+export interface PinThrottle {
+  failedAttempts: number;
+  lockedUntil: number;
+  observedAt: number;
+}
+
 export interface PinConfig {
   version: 1;
   salt: string;
   hash: string;
+  throttle?: PinThrottle;
 }
 
 export type Digest = (value: string) => Promise<string>;

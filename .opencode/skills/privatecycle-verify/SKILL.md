@@ -212,7 +212,9 @@ Naming convention: `area-element`, kebab-case.
 - Private calendar gate: `private-gate-close`, `private-pin-setup-input`,
   `private-pin-setup-confirm`, `private-pin-setup-submit`,
   `private-pin-input`, `private-pin-unlock`, `private-pin-forgot`,
-  `private-pin-error`, `private-pin-reset`, `private-error-close`
+  `private-pin-error`, `private-pin-reset`, `private-error-close`,
+  `private-pin-retry`, `private-lockout-panel`, `private-lockout-title`,
+  `private-lockout-body`
 - Private calendar: `private-calendar`, `private-prev-month`,
   `private-next-month`, `private-month-label`, `private-day-YYYY-MM-DD`,
   `private-day-logged-YYYY-MM-DD`, `private-month-count`,
@@ -224,7 +226,9 @@ Naming convention: `area-element`, kebab-case.
   `private-change-pin-modal`,
   `private-change-pin-current`, `private-change-pin-new`,
   `private-change-pin-confirm`, `private-change-pin-save`,
-  `private-change-pin-close`, `private-change-pin-error`
+  `private-change-pin-close`, `private-change-pin-error`,
+  `private-change-pin-lockout-panel`, `private-change-pin-lockout-title`,
+  `private-change-pin-lockout-body`, `private-change-pin-retry`
 - Dialog: `dialog`, `dialog-title`, `dialog-message`,
   `dialog-button-{text-slug}` (e.g. `dialog-button-ok`,
   `dialog-button-save-close`, `dialog-button-keep-editing`,
@@ -299,10 +303,16 @@ a deliberate repeat tap must work.
    logs today with protection + a note, screenshots the setup/day modal/
    calendar/change-PIN/lock screens, locks, checks a wrong PIN, unlocks,
    reloads `/private` and asserts the gate reappears and the entry survives.
-   It then turns activity off to prove the removal is dirty, checks the guard
-   names Activity/Protection/Note without the note text, discards safely,
-   saves the removal, restores the entry, and captures `35`/`36` light plus
-   `39`/`40` at 320px dark,
+   It then drives a persisted lockout through the real UI: five wrong PINs,
+   checks the disabled field/muted `Unlock in {n}s` and a decreasing
+   `Try again in {n}s`, reloads to prove the wait survives, captures light
+   `13b`/`13c` and dark 390/320 `13e`/`13f`, then waits on the real UI
+   condition for the persisted 30s wait to expire and captures the re-enabled
+   form `13d` before unlocking. No synthetic browser clock is installed, so
+   later smoke steps keep their normal timer semantics. It then turns activity off to prove the
+   removal is dirty, checks the guard names Activity/Protection/Note without
+   the note text, discards safely, saves the removal, restores the entry, and
+   captures `35`/`36` light plus `39`/`40` at 320px dark,
 12. runs an isolated sparse journal (3 days, no period starts): neutral symptom
     counts, 3-of-5 mood progress, today's headache tip, Today-sheet save and
     repeat, last-period choose-date handoff from Overview, then import cancel
@@ -379,8 +389,9 @@ dialog component, cycle trends/phase tracks, narrative cards, today tips,
 journal readiness/copy plus cross-service narrative boundaries, empty and
 sparse Overview/Insights states, DataService recent-mood history (legacy and
 tags-only), Calendar intent focus/blur lifecycle, notification
-settings/planner/scheduler/screen, private-access PIN hashing/lockout and
-intimacy summaries. First-run coverage walks the three
+settings/planner/scheduler/screen, private-access PIN hashing/lockout,
+persisted throttle + clock policy + queue concurrency, the private gate lockout
+component, and intimacy summaries. First-run coverage walks the three
 Tidemark steps (next/back/skip on every step), the import/start exits, the
 decorative calendar labelling and the pure marker-on-arc geometry.
 Calendar interaction regressions cover month-end navigation, queued mood saves

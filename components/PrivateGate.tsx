@@ -10,6 +10,7 @@ import React, {
 import {
   ActivityIndicator,
   AppState,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -26,9 +27,14 @@ import { useTheme } from '@/hooks/useTheme';
 import { radii, spacing, typography } from '@/design/tokens';
 import ScreenFade from '@/components/ui/ScreenFade';
 import { Card } from '@/components/ui/Card';
+import PrivateLockoutPanel from '@/components/PrivateLockoutPanel';
+import { usePrivateAccessStatus } from '@/hooks/usePrivateAccessStatus';
 import { useDialog } from '@/hooks/useDialog';
 import { DataService } from '@/services/DataService';
-import { PrivateAccessService } from '@/services/PrivateAccessService';
+import {
+  PrivateAccessService,
+  PRIVATE_ACCESS_UNAVAILABLE_MESSAGE,
+} from '@/services/PrivateAccessService';
 import { isValidPin, PIN_MAX_LENGTH, PIN_MIN_LENGTH } from '@/services/privateAccess/pin';
 
 interface PrivateGateContextValue {
@@ -68,10 +74,24 @@ export default function PrivateGate({ children }: PrivateGateProps) {
   const [enteredPin, setEnteredPin] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [gateUnavailable, setGateUnavailable] = useState(false);
 
   const unlockedRef = useRef(false);
   const configuredRef = useRef(false);
   const confirmInput = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const pinInput = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const mountedRef = useRef(true);
+  const attemptRef = useRef(0);
+  const busyRef = useRef(false);
+  const busyTokenRef = useRef(0);
+  const initRequestRef = useRef(0);
+
+  const {
+    state: accessStatus,
+    refresh: refreshAccessStatus,
+    announcement,
+    readyRef: accessReadyRef,
+  } = usePrivateAccessStatus(mode === 'unlock' && !unlocked);
 
   useEffect(() => {
     unlockedRef.current = unlocked;
@@ -82,32 +102,47 @@ export default function PrivateGate({ children }: PrivateGateProps) {
   }, [configured]);
 
   useEffect(() => {
-    let active = true;
-
-    (async () => {
-      try {
-        const isConfigured = await PrivateAccessService.isConfigured();
-        if (!active) return;
-        setConfigured(isConfigured);
-        configuredRef.current = isConfigured;
-        setMode(isConfigured ? 'unlock' : 'setup');
-      } catch {
-        if (!active) return;
-        setMode('error');
-        setError('The saved private-access settings could not be read.');
-      }
-    })();
-
+    mountedRef.current = true;
     return () => {
-      active = false;
+      mountedRef.current = false;
+      attemptRef.current += 1;
+      busyTokenRef.current += 1;
     };
   }, []);
+
+  const initializeGate = useCallback(async () => {
+    const request = ++initRequestRef.current;
+    setMode('loading');
+    setGateUnavailable(false);
+    setError('');
+
+    try {
+      const isConfigured = await PrivateAccessService.isConfigured();
+      if (!mountedRef.current || request !== initRequestRef.current) return;
+      setConfigured(isConfigured);
+      configuredRef.current = isConfigured;
+      setMode(isConfigured ? 'unlock' : 'setup');
+    } catch {
+      if (!mountedRef.current || request !== initRequestRef.current) return;
+      setMode('error');
+      setError(PRIVATE_ACCESS_UNAVAILABLE_MESSAGE);
+    }
+  }, []);
+
+  useEffect(() => {
+    void initializeGate();
+  }, [initializeGate]);
 
   // Leaving the app hides the calendar; coming back always requires the PIN.
   useEffect(() => {
     const subscription = AppState.addEventListener('change', state => {
       if (state === 'active') return;
 
+      attemptRef.current += 1;
+      busyRef.current = false;
+      busyTokenRef.current += 1;
+      setBusy(false);
+      setGateUnavailable(false);
       setEnteredPin('');
       setSetupPin('');
       setConfirmPin('');
@@ -130,6 +165,11 @@ export default function PrivateGate({ children }: PrivateGateProps) {
     const handleVisibility = () => {
       if (!document.hidden) return;
 
+      attemptRef.current += 1;
+      busyRef.current = false;
+      busyTokenRef.current += 1;
+      setBusy(false);
+      setGateUnavailable(false);
       setEnteredPin('');
       setSetupPin('');
       setConfirmPin('');
@@ -146,6 +186,20 @@ export default function PrivateGate({ children }: PrivateGateProps) {
     return () => document.removeEventListener('visibilitychange', handleVisibility);
   }, []);
 
+  // The live countdown is visual; locking dismisses the number pad.
+  useEffect(() => {
+    if (mode === 'unlock' && accessStatus.phase === 'locked') {
+      Keyboard.dismiss();
+    }
+  }, [mode, accessStatus.phase]);
+
+  // Restore the familiar autofocus once the persisted status is known ready.
+  useEffect(() => {
+    if (mode === 'unlock' && accessStatus.phase === 'ready' && !unlocked) {
+      pinInput.current?.focus();
+    }
+  }, [mode, accessStatus.phase, unlocked]);
+
   const closeRoute = useCallback(() => {
     if (router.canGoBack()) {
       router.back();
@@ -155,18 +209,27 @@ export default function PrivateGate({ children }: PrivateGateProps) {
   }, [router]);
 
   const handleLock = useCallback(() => {
+    attemptRef.current += 1;
+    busyTokenRef.current += 1;
+    busyRef.current = false;
+    setBusy(false);
     setUnlocked(false);
     unlockedRef.current = false;
     setMode(configuredRef.current ? 'unlock' : 'setup');
     setEnteredPin('');
     setError('');
+    setGateUnavailable(false);
   }, []);
 
   const resetPrivateAccess = useCallback(async () => {
+    if (busyRef.current) return;
+    const token = ++busyTokenRef.current;
+    busyRef.current = true;
     setBusy(true);
     try {
       await DataService.clearIntimateData();
       await PrivateAccessService.reset();
+      if (!mountedRef.current) return;
       setConfigured(false);
       configuredRef.current = false;
       setUnlocked(false);
@@ -176,11 +239,16 @@ export default function PrivateGate({ children }: PrivateGateProps) {
       setConfirmPin('');
       setEnteredPin('');
       setError('');
+      setGateUnavailable(false);
     } catch {
+      if (!mountedRef.current) return;
       setMode('error');
-      setError('Private access could not be reset. Please try again.');
+      setError(PRIVATE_ACCESS_UNAVAILABLE_MESSAGE);
     } finally {
-      setBusy(false);
+      if (token === busyTokenRef.current) {
+        busyRef.current = false;
+        if (mountedRef.current) setBusy(false);
+      }
     }
   }, []);
 
@@ -197,6 +265,7 @@ export default function PrivateGate({ children }: PrivateGateProps) {
   }, [resetPrivateAccess, showConfirm]);
 
   const handleSetup = useCallback(async () => {
+    if (busyRef.current) return;
     if (!isValidPin(setupPin)) {
       setError(`Choose a ${PIN_MIN_LENGTH}–${PIN_MAX_LENGTH} digit PIN.`);
       return;
@@ -206,10 +275,21 @@ export default function PrivateGate({ children }: PrivateGateProps) {
       return;
     }
 
+    const token = ++busyTokenRef.current;
+    const attempt = ++attemptRef.current;
+    busyRef.current = true;
     setBusy(true);
     setError('');
+    setGateUnavailable(false);
     try {
       await PrivateAccessService.setupPin(setupPin);
+      if (!mountedRef.current) return;
+      if (attempt !== attemptRef.current) {
+        // The app was backgrounded or locked while the write was in flight.
+        // Do not open the calendar; re-read whether a PIN now exists.
+        void initializeGate();
+        return;
+      }
       setConfigured(true);
       configuredRef.current = true;
       setUnlocked(true);
@@ -218,22 +298,35 @@ export default function PrivateGate({ children }: PrivateGateProps) {
       setSetupPin('');
       setConfirmPin('');
     } catch {
-      setError('Could not save the PIN. Please try again.');
+      if (!mountedRef.current) return;
+      setMode('error');
+      setError(PRIVATE_ACCESS_UNAVAILABLE_MESSAGE);
     } finally {
-      setBusy(false);
+      if (token === busyTokenRef.current) {
+        busyRef.current = false;
+        if (mountedRef.current) setBusy(false);
+      }
     }
-  }, [confirmPin, setupPin]);
+  }, [confirmPin, initializeGate, setupPin]);
 
   const handleUnlock = useCallback(async () => {
+    if (busyRef.current) return;
+    if (!accessReadyRef.current) return;
     if (!isValidPin(enteredPin)) {
       setError(`Enter your ${PIN_MIN_LENGTH}–${PIN_MAX_LENGTH} digit PIN.`);
       return;
     }
 
+    const token = ++busyTokenRef.current;
+    const attempt = ++attemptRef.current;
+    busyRef.current = true;
     setBusy(true);
     setError('');
+    setGateUnavailable(false);
     try {
       const result = await PrivateAccessService.verifyPin(enteredPin);
+      if (!mountedRef.current || attempt !== attemptRef.current) return;
+
       if (result.ok) {
         setUnlocked(true);
         unlockedRef.current = true;
@@ -242,24 +335,33 @@ export default function PrivateGate({ children }: PrivateGateProps) {
         return;
       }
 
+      setEnteredPin('');
       if (result.reason === 'locked') {
-        const seconds = Math.max(1, Math.ceil((result.retryAfterMs ?? 0) / 1000));
-        setError(`Too many attempts. Try again in ${seconds}s.`);
+        await refreshAccessStatus();
       } else if (result.reason === 'missing') {
         setConfigured(false);
         configuredRef.current = false;
         setMode('setup');
         setError('No PIN is set. Create one to use the private calendar.');
+      } else if (result.reason === 'unavailable') {
+        setGateUnavailable(true);
+        setError(PRIVATE_ACCESS_UNAVAILABLE_MESSAGE);
+        await refreshAccessStatus();
       } else {
         setError('Incorrect PIN.');
       }
-      setEnteredPin('');
     } catch {
-      setError('Could not verify the PIN. Please try again.');
+      if (mountedRef.current && attempt === attemptRef.current) {
+        setGateUnavailable(true);
+        setError(PRIVATE_ACCESS_UNAVAILABLE_MESSAGE);
+      }
     } finally {
-      setBusy(false);
+      if (token === busyTokenRef.current) {
+        busyRef.current = false;
+        if (mountedRef.current) setBusy(false);
+      }
     }
-  }, [enteredPin]);
+  }, [enteredPin, refreshAccessStatus, accessReadyRef]);
 
   const contextValue = useMemo(() => ({ lock: handleLock }), [handleLock]);
 
@@ -273,10 +375,33 @@ export default function PrivateGate({ children }: PrivateGateProps) {
 
   const styles = createStyles(theme);
   const isSetup = mode === 'setup';
-  const isError = mode === 'error';
+  const accessUnavailable =
+    gateUnavailable ||
+    mode === 'error' ||
+    (mode === 'unlock' && accessStatus.phase === 'unavailable');
+  const locked = mode === 'unlock' && accessStatus.phase === 'locked';
+  const checkingAccess = mode === 'unlock' && accessStatus.phase === 'loading';
+  const lockoutSeconds =
+    accessStatus.phase === 'locked'
+      ? Math.max(1, Math.ceil(accessStatus.retryAfterMs / 1000))
+      : 0;
+  const entryDisabled = busy || locked || checkingAccess;
+  const retryGate = () => {
+    setGateUnavailable(false);
+    void initializeGate();
+  };
 
   return (
     <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
+      {Platform.OS !== 'ios' ? (
+        <Text
+          testID="private-lockout-announcement"
+          accessibilityLiveRegion="polite"
+          style={styles.srOnly}>
+          {announcement}
+        </Text>
+      ) : null}
+
       <View style={styles.topBar}>
         <TouchableOpacity
           testID="private-gate-close"
@@ -297,7 +422,7 @@ export default function PrivateGate({ children }: PrivateGateProps) {
             keyboardShouldPersistTaps="handled">
           <Card style={{ width: '100%', maxWidth: 440, alignSelf: 'center' }} padding={24}>
           <View style={styles.lockCircle}>
-            {isError ? (
+            {accessUnavailable ? (
               <ShieldAlert size={30} color={theme.colors.error} />
             ) : (
               <Lock size={30} color={theme.colors.primary} />
@@ -308,7 +433,7 @@ export default function PrivateGate({ children }: PrivateGateProps) {
           <Text style={styles.subtitle}>
             {mode === 'loading'
               ? 'Checking private access…'
-              : isError
+              : accessUnavailable
                 ? 'Private access is unavailable.'
                 : isSetup
                   ? 'Create a PIN to keep this calendar out of casual view.'
@@ -320,18 +445,18 @@ export default function PrivateGate({ children }: PrivateGateProps) {
               <ActivityIndicator size="large" color={theme.colors.primary} />
               <Text style={styles.loadingText}>Loading private access…</Text>
             </View>
-          ) : isError ? (
+          ) : accessUnavailable ? (
             <>
               <Text testID="private-pin-error" style={styles.errorText}>
-                {error}
+                {PRIVATE_ACCESS_UNAVAILABLE_MESSAGE}
               </Text>
               <TouchableOpacity
-                testID="private-pin-reset"
-                style={[styles.primaryButton, styles.destructiveButton]}
-                onPress={handleForgot}
+                testID="private-pin-retry"
+                style={styles.primaryButton}
+                onPress={retryGate}
                 disabled={busy}
                 accessibilityRole="button">
-                <Text style={styles.primaryButtonText}>Delete private data and reset</Text>
+                <Text style={styles.primaryButtonText}>Try again</Text>
               </TouchableOpacity>
               <TouchableOpacity
                 testID="private-error-close"
@@ -339,6 +464,14 @@ export default function PrivateGate({ children }: PrivateGateProps) {
                 onPress={closeRoute}
                 accessibilityRole="button">
                 <Text style={styles.secondaryButtonText}>Close</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                testID="private-pin-reset"
+                style={styles.forgotButton}
+                onPress={handleForgot}
+                disabled={busy}
+                accessibilityRole="button">
+                <Text style={styles.forgotText}>Forgot PIN?</Text>
               </TouchableOpacity>
             </>
           ) : isSetup ? (
@@ -415,25 +548,30 @@ export default function PrivateGate({ children }: PrivateGateProps) {
             </>
           ) : (
             <>
+              {locked ? (
+                <PrivateLockoutPanel retryAfterMs={accessStatus.retryAfterMs} />
+              ) : null}
+
               <TextInput
                 testID="private-pin-input"
                 accessibilityLabel="PIN"
-                style={styles.input}
+                ref={pinInput}
+                style={[styles.input, (locked || checkingAccess) && styles.inputDisabled]}
                 value={enteredPin}
                 onChangeText={value => setEnteredPin(sanitizePin(value))}
                 secureTextEntry
                 autoComplete="off"
                 keyboardType="number-pad"
                 maxLength={PIN_MAX_LENGTH}
-                editable={!busy}
-                autoFocus
+                editable={!entryDisabled}
+                autoFocus={!locked && !checkingAccess}
                 placeholder="PIN"
                 placeholderTextColor={theme.colors.textSecondary}
                 returnKeyType="done"
                 onSubmitEditing={handleUnlock}
               />
 
-              {error ? (
+              {error && !locked ? (
                 <Text testID="private-pin-error" style={styles.errorText}>
                   {error}
                 </Text>
@@ -441,14 +579,25 @@ export default function PrivateGate({ children }: PrivateGateProps) {
 
               <TouchableOpacity
                 testID="private-pin-unlock"
-                style={[styles.primaryButton, busy && styles.buttonDisabled]}
+                style={[
+                  styles.primaryButton,
+                  (locked || checkingAccess) && styles.primaryButtonMuted,
+                  busy && styles.buttonDisabled,
+                ]}
                 onPress={handleUnlock}
-                disabled={busy}
-                accessibilityRole="button">
+                disabled={entryDisabled}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: entryDisabled, busy }}>
                 {busy ? (
                   <ActivityIndicator size="small" color={theme.colors.white} />
                 ) : (
-                  <Text style={styles.primaryButtonText}>Unlock</Text>
+                  <Text
+                    style={[
+                      styles.primaryButtonText,
+                      (locked || checkingAccess) && styles.primaryButtonTextMuted,
+                    ]}>
+                    {locked ? `Unlock in ${lockoutSeconds}s` : 'Unlock'}
+                  </Text>
                 )}
               </TouchableOpacity>
 
@@ -542,6 +691,9 @@ const createStyles = (theme: any) =>
       color: theme.colors.text,
       marginBottom: 14,
     },
+    inputDisabled: {
+      opacity: 0.58,
+    },
     errorText: {
       ...typography.caption,
       color: theme.colors.error,
@@ -570,6 +722,14 @@ const createStyles = (theme: any) =>
       alignItems: 'center',
       justifyContent: 'center',
       minHeight: 50,
+    },
+    primaryButtonMuted: {
+      backgroundColor: theme.colors.secondary,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+    },
+    primaryButtonTextMuted: {
+      color: theme.colors.textSecondary,
     },
     destructiveButton: {
       backgroundColor: theme.colors.error,
@@ -610,5 +770,13 @@ const createStyles = (theme: any) =>
     loadingText: {
       color: theme.colors.textSecondary,
       fontSize: 12,
+    },
+    srOnly: {
+      position: 'absolute',
+      width: 1,
+      height: 1,
+      left: -10000,
+      opacity: 0,
+      overflow: 'hidden',
     },
   });
