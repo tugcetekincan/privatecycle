@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
 import {
   View,
   Text,
@@ -35,7 +35,7 @@ import { OnboardingService } from '@/services/OnboardingService';
 import { PrivateAccessService } from '@/services/PrivateAccessService';
 import { seedDemoData, resetDemoData } from '@/services/DevSeedService';
 import { useTheme } from '@/hooks/useTheme';
-import { useAutoBackup } from '@/hooks/useAutoBackup';
+import { onAutoBackupSaved } from '@/hooks/useAutoBackup';
 import { useDialog } from '@/hooks/useDialog';
 import { useNotificationSettings } from '@/hooks/useNotificationSettings';
 import ScreenHeader from '@/components/ui/ScreenHeader';
@@ -49,7 +49,6 @@ import { radii, spacing, typography } from '@/design/tokens';
 export default function SettingsTab() {
   const { theme, toggleTheme, isDark } = useTheme();
   const router = useRouter();
-  const { triggerAutoBackup } = useAutoBackup();
   const {
     settings: notificationSettings,
     loading: notificationSettingsLoading,
@@ -77,15 +76,24 @@ export default function SettingsTab() {
     nextAutoBackup: null as Date | null,
   });
 
-  useEffect(() => {
-    loadBackupData();
+  const loadBackupData = useCallback(async () => {
+    if (isWeb) return;
+    try {
+      const settings = await BackupService.getBackupSettings();
+      const stats = await BackupService.getBackupStats();
+      setBackupSettings(settings);
+      setBackupStats(stats);
+    } catch (error) {
+      console.error('Error loading backup data:', error);
+    }
   }, []);
 
   useFocusEffect(
     useCallback(() => {
       void refreshNotifications();
       void loadBackupData();
-    }, [refreshNotifications])
+      if (!isWeb) return onAutoBackupSaved(loadBackupData);
+    }, [refreshNotifications, loadBackupData])
   );
 
   const activeNotificationCount = [
@@ -110,22 +118,11 @@ export default function SettingsTab() {
             } on`
           : 'Off';
 
-  const loadBackupData = async () => {
+  const updateBackupSettings = async (
+    changes: Partial<Pick<BackupSettings, 'autoBackupEnabled' | 'autoBackupFrequency'>>
+  ) => {
     try {
-      const settings = await BackupService.getBackupSettings();
-      const stats = await BackupService.getBackupStats();
-      setBackupSettings(settings);
-      setBackupStats(stats);
-    } catch (error) {
-      console.error('Error loading backup data:', error);
-    }
-  };
-
-  const updateBackupSettings = async (newSettings: Partial<BackupSettings>) => {
-    try {
-      const updatedSettings = { ...backupSettings, ...newSettings };
-      await BackupService.saveBackupSettings(updatedSettings);
-      setBackupSettings(updatedSettings);
+      await BackupService.updateBackupPreferences(changes);
       await loadBackupData();
     } catch (error) {
       console.error('Error updating backup settings:', error);
@@ -209,8 +206,8 @@ export default function SettingsTab() {
 
       const backup = backups[0];
       showConfirm(
-        'Delete Backup',
-        `Are you sure you want to delete the local backup?\n\nFile: ${backup.name}\nSize: ${BackupService.formatFileSize(backup.size)}\nDate: ${backup.date.toLocaleDateString()}`,
+        'Delete latest backup?',
+        `Delete only this local backup? Your other backups will be kept.\n\nFile: ${backup.name}\nSize: ${BackupService.formatFileSize(backup.size)}\nDate: ${backup.date.toLocaleDateString()}`,
         async () => {
           try {
             await BackupService.deleteBackup(backup.path);
@@ -522,7 +519,7 @@ export default function SettingsTab() {
                 testID="settings-delete-backup"
                 last
                 icon={<HardDrive size={15} color={theme.colors.error} />}
-                title="Delete backup"
+                title="Delete latest backup"
                 titleColor={theme.colors.error}
                 onPress={deleteBackup}
                 right={<ChevronRight size={16} color={theme.colors.textSecondary} />}

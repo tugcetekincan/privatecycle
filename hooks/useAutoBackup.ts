@@ -1,38 +1,41 @@
-import { useEffect, useRef } from 'react';
-import { AppState, AppStateStatus } from 'react-native';
+import { useEffect } from 'react';
+import { AppState } from 'react-native';
 import { BackupService } from '@/services/BackupService';
 import { NotificationService } from '@/services/NotificationService';
 
-export const useAutoBackup = () => {
-  const appState = useRef(AppState.currentState);
+const listeners = new Set<() => void>();
 
+// The root owns foreground checks. A focused Settings screen only needs to
+// know when a new file is ready, not when the app first becomes active.
+export function onAutoBackupSaved(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+async function triggerAutoBackup(): Promise<boolean> {
+  try {
+    const saved = await BackupService.performAutoBackup();
+    if (saved) listeners.forEach(listener => listener());
+    void NotificationService.syncSchedule();
+    return saved;
+  } catch (error) {
+    console.error('Auto backup failed:', error);
+    return false;
+  }
+}
+
+export const useAutoBackup = () => {
   useEffect(() => {
-    const subscription = AppState.addEventListener('change', handleAppStateChange);
-    return () => subscription?.remove();
+    let previous = AppState.currentState;
+    const subscription = AppState.addEventListener('change', next => {
+      const resumed = (previous === 'inactive' || previous === 'background') && next === 'active';
+      previous = next;
+      if (resumed) void triggerAutoBackup();
+    });
+    return () => subscription.remove();
   }, []);
 
-  const handleAppStateChange = async (nextAppState: AppStateStatus) => {
-    if (appState.current?.match(/inactive|background/) && nextAppState === 'active') {
-      try {
-        await BackupService.performAutoBackup();
-        void NotificationService.syncSchedule();
-      } catch (error) {
-        console.error('Auto backup failed:', error);
-      }
-    }
-    appState.current = nextAppState;
-  };
-
-  const triggerAutoBackup = async (): Promise<boolean> => {
-    try {
-      const result = await BackupService.performAutoBackup();
-      void NotificationService.syncSchedule();
-      return result;
-    } catch (error) {
-      console.error('Manual auto backup failed:', error);
-      return false;
-    }
-  };
-
   return { triggerAutoBackup };
-}; 
+};
