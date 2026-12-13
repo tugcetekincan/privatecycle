@@ -25,6 +25,7 @@ const mockFileSystem = {
   getInfoAsync: jest.fn(async () => ({ exists: false })),
   makeDirectoryAsync: jest.fn(async () => undefined),
   writeAsStringAsync: jest.fn(async () => undefined),
+  moveAsync: jest.fn(async () => undefined),
   readAsStringAsync: jest.fn(async () => ''),
   readDirectoryAsync: jest.fn(async () => []),
   deleteAsync: jest.fn(async () => undefined),

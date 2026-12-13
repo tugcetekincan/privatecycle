@@ -6,6 +6,14 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DataService, DailyData, IntimateData } from './DataService';
 import { PrivateAccessService } from './PrivateAccessService';
 import {
+  clearLocalBackups,
+  deleteLocalBackup,
+  initializeBackupFolder,
+  listLocalBackups,
+  LocalBackup,
+  writeLocalBackup,
+} from './LocalBackupFiles';
+import {
   BACKUP_VERSION,
   MAX_BACKUP_BYTES,
   validateBackupPayload,
@@ -39,8 +47,32 @@ export interface BackupSettings {
   lastBackupTime: number | null;
 }
 
+function normalizeSettings(value?: Partial<BackupSettings> | null): BackupSettings {
+  const { autoBackupEnabled, autoBackupFrequency, keepLocalBackups, lastBackupTime } = value ?? {};
+  return {
+    autoBackupEnabled: autoBackupEnabled === true,
+    autoBackupFrequency: autoBackupFrequency === 'daily' || autoBackupFrequency === 'monthly'
+      ? autoBackupFrequency : 'weekly',
+    keepLocalBackups: typeof keepLocalBackups === 'number' && Number.isInteger(keepLocalBackups)
+      && keepLocalBackups >= 1 && keepLocalBackups <= 10 ? keepLocalBackups : 5,
+    lastBackupTime: typeof lastBackupTime === 'number' && lastBackupTime > 0
+      && Number.isFinite(new Date(lastBackupTime).getTime()) ? lastBackupTime : null,
+  };
+}
+
+// Include the auto-backup due check and file listings in the same queue as
+// writes, retention and explicit deletion. Never expose native errors with paths.
+let localQueue: Promise<unknown> = Promise.resolve();
+
+function runLocal<T>(operation: () => Promise<T>): Promise<T> {
+  const result = localQueue.then(operation).catch(() => {
+    throw new Error('Local backup operation failed');
+  });
+  localQueue = result.then(() => undefined, () => undefined);
+  return result;
+}
+
 export class BackupService {
-  private static readonly BACKUP_FOLDER = `${FileSystem.documentDirectory}backups/`;
   private static readonly BACKUP_SETTINGS_KEY = 'backup_settings';
 
   // The local-file backup features rely on expo-file-system's document directory,
@@ -64,50 +96,37 @@ export class BackupService {
   }
 
   static async initializeBackupFolder(): Promise<void> {
-    if (this.isWeb) {
-      return; // No persistent backup folder on web.
-    }
+    if (!this.isWeb) await runLocal(initializeBackupFolder);
+  }
+
+  private static async readSettings(): Promise<BackupSettings> {
+    const raw = await AsyncStorage.getItem(this.BACKUP_SETTINGS_KEY);
     try {
-      const folderInfo = await FileSystem.getInfoAsync(this.BACKUP_FOLDER);
-      if (!folderInfo.exists) {
-        await FileSystem.makeDirectoryAsync(this.BACKUP_FOLDER, { intermediates: true });
-      }
-    } catch (error) {
-      console.error('Error initializing backup folder:', error);
-      throw error;
+      return normalizeSettings(raw ? JSON.parse(raw) : null);
+    } catch {
+      return normalizeSettings();
     }
   }
 
   static async getBackupSettings(): Promise<BackupSettings> {
-    try {
-      const settingsStr = await AsyncStorage.getItem(this.BACKUP_SETTINGS_KEY);
-      if (settingsStr) {
-        return JSON.parse(settingsStr);
-      }
-      return {
-        autoBackupEnabled: false,
-        autoBackupFrequency: 'weekly',
-        keepLocalBackups: 5,
-        lastBackupTime: null,
-      };
-    } catch (error) {
-      console.error('Error loading backup settings:', error);
-      return {
-        autoBackupEnabled: false,
-        autoBackupFrequency: 'weekly',
-        keepLocalBackups: 5,
-        lastBackupTime: null,
-      };
-    }
+    return this.readSettings().catch(() => normalizeSettings());
   }
 
   static async saveBackupSettings(settings: BackupSettings): Promise<void> {
-    try {
-      await AsyncStorage.setItem(this.BACKUP_SETTINGS_KEY, JSON.stringify(settings));
-    } catch (error) {
-      console.error('Error saving backup settings:', error);
-      throw error;
-    }
+    await AsyncStorage.setItem(this.BACKUP_SETTINGS_KEY, JSON.stringify(normalizeSettings(settings)));
+  }
+
+  static async updateBackupPreferences(
+    changes: Partial<Pick<BackupSettings, 'autoBackupEnabled' | 'autoBackupFrequency'>>
+  ): Promise<void> {
+    await runLocal(async () => {
+      const current = await this.readSettings();
+      await this.saveBackupSettings({
+        ...current,
+        autoBackupEnabled: changes.autoBackupEnabled ?? current.autoBackupEnabled,
+        autoBackupFrequency: changes.autoBackupFrequency ?? current.autoBackupFrequency,
+      });
+    });
   }
 
   static async createBackup(): Promise<BackupData> {
@@ -125,8 +144,8 @@ export class BackupService {
             intimateData = loaded;
           }
         }
-      } catch (error) {
-        console.error('Error checking private backup preference:', error);
+      } catch {
+        console.error('Error checking private backup preference');
       }
 
       const backupData: BackupData = {
@@ -153,55 +172,57 @@ export class BackupService {
 
       return backupData;
     } catch (error) {
-      console.error('Error creating backup:', error);
+      console.error('Error creating backup');
       throw error;
     }
   }
 
   static async saveBackupToFile(backupData: BackupData, filename?: string): Promise<string> {
+    return runLocal(() => this.saveLocalBackup(backupData, filename));
+  }
+
+  private static async saveLocalBackup(backupData: BackupData, filename?: string): Promise<string> {
+    if (this.isWeb) throw new Error('Local backups are unavailable on web');
+    const content = JSON.stringify(backupData, null, 2);
+    if (this.getContentByteLength(content) > MAX_BACKUP_BYTES) throw new Error(this.tooLargeMessage());
+
+    const path = await writeLocalBackup(content, filename);
+    // Never replace unreadable preferences with defaults or prune on a failed read.
+    const settings = await this.readSettings();
+    await this.saveBackupSettings({ ...settings, lastBackupTime: Date.now() });
+
     try {
-      await this.initializeBackupFolder();
-      
-      const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-      const backupFilename = filename || `cycle_backup_${timestamp}.json`;
-      const filePath = `${this.BACKUP_FOLDER}${backupFilename}`;
-
-      await FileSystem.writeAsStringAsync(filePath, JSON.stringify(backupData, null, 2));
-      
-      const settings = await this.getBackupSettings();
-      settings.lastBackupTime = Date.now();
-      await this.saveBackupSettings(settings);
-
-      await this.cleanupOldBackups();
-
-      return filePath;
-    } catch (error) {
-      console.error('Error saving backup to file:', error);
-      throw error;
+      const backups = await listLocalBackups();
+      // Reserve one slot for this verified file even if the device clock went back.
+      if (!backups.some(backup => backup.path === path)) return path;
+      const previous = backups.filter(backup => backup.path !== path);
+      for (const old of previous.slice(settings.keepLocalBackups - 1).reverse()) {
+        await deleteLocalBackup(old.path);
+      }
+    } catch {
+      // The backup is complete. A later successful save retries any excess.
     }
+    return path;
   }
 
   static async exportBackup(shareOptions: { saveToDevice?: boolean; shareFile?: boolean } = { shareFile: true }): Promise<string> {
     try {
-      const backupData = await this.createBackup();
-      const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-      const filename = `cycle_backup_${timestamp}.json`;
-
-      // On web there's no file system to write to or native share sheet; deliver
-      // the backup as a browser download instead.
-      if (this.isWeb) {
-        this.downloadInBrowser(filename, JSON.stringify(backupData, null, 2));
-        const settings = await this.getBackupSettings();
-        settings.lastBackupTime = Date.now();
-        await this.saveBackupSettings(settings);
-        return filename;
-      }
-
       let filePath: string;
-
-      if (shareOptions.saveToDevice) {
-        filePath = await this.saveBackupToFile(backupData, filename);
+      if (!this.isWeb && shareOptions.saveToDevice) {
+        // Queue the snapshot too: Clear All must not race an in-flight database read.
+        filePath = await runLocal(async () => this.saveLocalBackup(await this.createBackup()));
       } else {
+        const backupData = await this.createBackup();
+        const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+        const filename = `cycle_backup_${timestamp}.json`;
+        if (this.isWeb) {
+          this.downloadInBrowser(filename, JSON.stringify(backupData, null, 2));
+          const settings = await this.getBackupSettings();
+          settings.lastBackupTime = Date.now();
+          await this.saveBackupSettings(settings);
+          return filename;
+        }
+
         const tempPath = `${FileSystem.cacheDirectory}${filename}`;
         await FileSystem.writeAsStringAsync(tempPath, JSON.stringify(backupData, null, 2));
         filePath = tempPath;
@@ -216,7 +237,7 @@ export class BackupService {
 
       return filePath;
     } catch (error) {
-      console.error('Error exporting backup:', error);
+      console.error('Error exporting backup');
       throw error;
     }
   }
@@ -308,7 +329,7 @@ export class BackupService {
         stats
       };
     } catch (error) {
-      console.error('Error importing backup:', error);
+      console.error('Error importing backup');
       return { success: false, message: `Import failed: ${error instanceof Error ? error.message : 'Unknown error'}` };
     }
   }
@@ -345,7 +366,7 @@ export class BackupService {
         backupData.data.intimateData
       );
     } catch (error) {
-      console.error('Error restoring from backup:', error);
+      console.error('Error restoring from backup');
       throw error;
     }
   }
@@ -354,104 +375,27 @@ export class BackupService {
     return validateBackupPayload(data);
   }
 
-  static async getLocalBackups(): Promise<Array<{ name: string; path: string; size: number; date: Date }>> {
-    if (this.isWeb) {
-      return []; // No local backup folder on web.
-    }
-    try {
-      await this.initializeBackupFolder();
-      const backupFiles = await FileSystem.readDirectoryAsync(this.BACKUP_FOLDER);
-      
-      const backups = await Promise.all(
-        backupFiles
-          .filter(filename => filename.endsWith('.json'))
-          .map(async (filename) => {
-            const filePath = `${this.BACKUP_FOLDER}${filename}`;
-            const fileInfo = await FileSystem.getInfoAsync(filePath);
-            
-            let backupDate: Date;
-            if (fileInfo.exists && 'modificationTime' in fileInfo && fileInfo.modificationTime > 0) {
-              // expo-file-system reports modificationTime in seconds since epoch,
-              // while Date expects milliseconds (otherwise dates land in 1970).
-              backupDate = new Date(fileInfo.modificationTime * 1000);
-            } else {
-              const timestampMatch = filename.match(/cycle_backup_(\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2})/);
-              if (timestampMatch) {
-                const timestamp = timestampMatch[1];
-                const dateTime = timestamp.replace(/(\d{4})-(\d{2})-(\d{2})T(\d{2})-(\d{2})-(\d{2})/, '$1-$2-$3T$4:$5:$6');
-                backupDate = new Date(dateTime);
-              } else {
-                backupDate = new Date();
-              }
-            }
-            
-            return {
-              name: filename,
-              path: filePath,
-              size: fileInfo.exists && 'size' in fileInfo ? fileInfo.size : 0,
-              date: backupDate,
-            };
-          })
-      );
-
-      return backups.sort((a, b) => b.date.getTime() - a.date.getTime());
-    } catch (error) {
-      console.error('Error getting local backups:', error);
-      return [];
-    }
+  static async getLocalBackups(): Promise<LocalBackup[]> {
+    if (this.isWeb) return [];
+    return runLocal(listLocalBackups).catch(() => []);
   }
 
   static async deleteBackup(filePath: string): Promise<void> {
-    try {
-      await FileSystem.deleteAsync(filePath);
-    } catch (error) {
-      console.error('Error deleting backup:', error);
-      throw error;
-    }
-  }
-
-  static async cleanupOldBackups(): Promise<void> {
-    try {
-      const backups = await this.getLocalBackups();
-      
-      if (backups.length > 1) {
-        const backupsToDelete = backups.slice(1);
-        
-        for (const backup of backupsToDelete) {
-          await this.deleteBackup(backup.path);
-        }
-      }
-    } catch (error) {
-      console.error('Error cleaning up old backups:', error);
-    }
+    if (!this.isWeb) await runLocal(() => deleteLocalBackup(filePath));
   }
 
   static async performAutoBackup(): Promise<boolean> {
-    if (this.isWeb) {
-      return false; // Auto backup writes to local files, which aren't available on web.
-    }
-    try {
+    if (this.isWeb) return false;
+    return runLocal(async () => {
       const settings = await this.getBackupSettings();
+      if (!settings.autoBackupEnabled) return false;
 
-      if (!settings.autoBackupEnabled) {
-        return false;
-      }
+      const elapsed = Date.now() - (settings.lastBackupTime ?? 0);
+      if (elapsed < this.getFrequencyInMs(settings.autoBackupFrequency)) return false;
 
-      const now = Date.now();
-      const lastBackup = settings.lastBackupTime || 0;
-      const frequencyMs = this.getFrequencyInMs(settings.autoBackupFrequency);
-
-      if (now - lastBackup >= frequencyMs) {
-        const backupData = await this.createBackup();
-        await this.saveBackupToFile(backupData);
-        return true;
-      }
-
-      return false;
-    } catch (error) {
-      console.error('Error performing auto backup:', error);
-      return false;
-    }
+      await this.saveLocalBackup(await this.createBackup());
+      return true;
+    }).catch(() => false);
   }
 
   static getFrequencyInMs(frequency: 'daily' | 'weekly' | 'monthly'): number {
@@ -469,19 +413,11 @@ export class BackupService {
   }
 
   static async clearAllData(): Promise<void> {
-    try {
+    await runLocal(async () => {
       await DataService.clearAllData();
-      
-      const backups = await this.getLocalBackups();
-      for (const backup of backups) {
-        await this.deleteBackup(backup.path);
-      }
-      
+      if (!this.isWeb) await clearLocalBackups();
       await AsyncStorage.removeItem(this.BACKUP_SETTINGS_KEY);
-    } catch (error) {
-      console.error('Error clearing all data:', error);
-      throw error;
-    }
+    });
   }
 
   static formatFileSize(bytes: number): string {
@@ -529,8 +465,8 @@ export class BackupService {
         lastBackup,
         nextAutoBackup,
       };
-    } catch (error) {
-      console.error('Error getting backup stats:', error);
+    } catch {
+      console.error('Error getting backup stats');
       return {
         totalBackups: 0,
         totalSize: 0,

@@ -54,6 +54,7 @@ hooks/                  useTheme, useDialog, useMigration, useAutoBackup,
                         useNotificationSettings (local preference loader),
                         usePrivateScreenProtection (native screenshot block)
 services/               DataService (SQLite owner), BackupService,
+                        LocalBackupFiles (native file verification + listing),
                         BackupValidation (deep backup validation),
                         OnboardingService (device-local first-run state),
                         NotificationService (local delivery + permissions),
@@ -265,6 +266,11 @@ is a gitignored drop box for a user export — the app's normal
   only; late check-ins refer only to the open recorded cycle's expected start.
 
 **Backups**
+- Native manual and foreground auto saves share the `BackupService` queue
+  and retention rule: keep the newest `keepLocalBackups` copies (1–10, default
+  5), reserving a slot for the new file. Verify the staged and final file
+  before pruning app-owned backups. Failed cleanup leaves extra copies for
+  the next successful save. Shared exports and web downloads are separate.
 - `BackupData` JSON is a public interface: users keep these files. Only add
   fields, keep old ones optional, bump `BACKUP_VERSION` for breaking shape
   changes, and extend `validateBackupData` (it must return a real boolean).

@@ -565,7 +565,7 @@ describe('BackupService', () => {
 
     beforeEach(() => {
       readDirectoryAsync.mockResolvedValue([backupFilename]);
-      getInfoAsync.mockResolvedValue({
+      getInfoAsync.mockResolvedValueOnce({ exists: true, isDirectory: true }).mockResolvedValue({
         exists: true,
         uri: `file:///document/backups/${backupFilename}`,
         size: 2048,
