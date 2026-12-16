@@ -8,6 +8,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ArrowRight, BellOff, ChevronLeft, Lock, Upload } from 'lucide-react-native';
+import Svg, { Path, Circle } from 'react-native-svg';
 import { useTheme } from '@/hooks/useTheme';
 import { useDialog } from '@/hooks/useDialog';
 import { BackupService } from '@/services/BackupService';
@@ -139,8 +140,12 @@ export default function FirstRun({
               </TouchableOpacity>
             ) : (
               <View style={styles.brandRow}>
-                <View style={[styles.brandDiamond, { backgroundColor: theme.colors.primary }]} />
-                <Text style={[styles.brandText, { color: theme.colors.text }]}>PrivateCycle</Text>
+                <Svg width={25} height={25} viewBox="0 0 64 64">
+                  <Path d="M8 8 A48 48 0 0 1 56 56" fill="none" stroke={theme.colors.text} strokeWidth={2.8} strokeLinecap="round" />
+                  <Path d="M8 27 A29 29 0 0 1 37 56" fill="none" stroke={theme.colors.text} strokeWidth={2.8} strokeLinecap="round" />
+                  <Circle cx={28.5} cy={35.5} r={5.2} fill={theme.colors.primary} />
+                </Svg>
+                <Text style={[styles.brandText, { color: theme.colors.text }]}>Private<Text style={{ fontFamily: 'Fraunces_500Medium_Italic' }}>Cycle</Text></Text>
               </View>
             )}
           </View>
@@ -343,13 +348,12 @@ function StepEyebrow({ index }: { index: number }) {
 
   return (
     <View style={styles.eyebrowRow}>
-      <View style={[styles.eyebrowRule, { backgroundColor: theme.colors.primaryWeak }]} />
       <Text
         testID="first-run-step-label"
         accessibilityLiveRegion="polite"
         accessibilityLabel={`Step ${index} of ${STEP_COUNT}`}
-        style={[styles.eyebrow, { color: theme.colors.primaryText }]}>
-        TIDEMARK · 0{index}
+        style={[styles.eyebrow, { color: theme.colors.primary }]}>
+        {index === 1 ? 'A quieter way to keep track' : index === 2 ? '02 · How it starts' : '03 · Yours to keep'}
       </Text>
     </View>
   );
@@ -370,7 +374,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: spacing.xxl,
+    paddingHorizontal: 22,
   },
   topLeft: {
     flexDirection: 'row',
@@ -389,9 +393,10 @@ const styles = StyleSheet.create({
     transform: [{ rotate: '45deg' }],
   },
   brandText: {
-    fontSize: 12,
-    fontWeight: '800',
-    letterSpacing: -0.1,
+    fontFamily: 'Fraunces_500Medium',
+    fontSize: 17,
+    fontWeight: '500',
+    letterSpacing: -0.3,
   },
   skipButton: {
     minHeight: 44,
@@ -401,8 +406,9 @@ const styles = StyleSheet.create({
     paddingLeft: spacing.base,
   },
   skipText: {
-    fontSize: 11.5,
-    fontWeight: '700',
+    fontFamily: 'DMSans_400Regular',
+    fontSize: 12,
+    fontWeight: '400',
   },
   backButton: {
     minHeight: 44,
@@ -420,13 +426,12 @@ const styles = StyleSheet.create({
   },
   stepCopy: {
     flexGrow: 1,
-    paddingHorizontal: spacing.xxl,
-    paddingTop: spacing.sm,
+    paddingHorizontal: 22,
+    paddingTop: spacing.base,
   },
   eyebrowRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.sm,
     marginTop: spacing.xs,
   },
   eyebrowRule: {
@@ -434,13 +439,19 @@ const styles = StyleSheet.create({
     height: 13,
   },
   eyebrow: {
-    fontSize: 9,
-    fontWeight: '800',
-    letterSpacing: 1.5,
+    fontFamily: 'Fraunces_500Medium_Italic',
+    fontSize: 13,
+    fontWeight: '500',
+    letterSpacing: 0,
   },
   title: {
-    marginTop: spacing.sm,
-    marginBottom: spacing.md,
+    fontFamily: 'Fraunces_500Medium',
+    fontSize: 37,
+    lineHeight: 40,
+    letterSpacing: -1.1,
+    fontWeight: '500',
+    marginTop: spacing.xs,
+    marginBottom: spacing.sm,
   },
   stepBody: {
     marginTop: spacing.lg,
@@ -456,15 +467,17 @@ const styles = StyleSheet.create({
     paddingTop: spacing.lg,
   },
   quietLineText: {
-    fontSize: 10.5,
-    lineHeight: 15,
+    fontFamily: 'DMSans_400Regular',
+    fontSize: 11,
+    lineHeight: 16,
   },
   estimateCard: {
     marginTop: spacing.base,
   },
   estimateText: {
-    fontSize: 11,
-    lineHeight: 17,
+    fontFamily: 'DMSans_400Regular',
+    fontSize: 10.5,
+    lineHeight: 16,
   },
   statements: {
     marginTop: spacing.xs,
@@ -482,11 +495,13 @@ const styles = StyleSheet.create({
   },
   statementText: {
     flex: 1,
+    fontFamily: 'DMSans_400Regular',
     fontSize: 11.5,
     lineHeight: 18,
   },
   statementLead: {
-    fontWeight: '800',
+    fontFamily: 'DMSans_600SemiBold',
+    fontWeight: '600',
   },
   footer: {
     paddingHorizontal: spacing.xxl,
@@ -519,7 +534,8 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   reminderText: {
-    fontSize: 10.5,
+    fontFamily: 'DMSans_400Regular',
+    fontSize: 10,
     lineHeight: 15,
   },
 });

@@ -1018,6 +1018,7 @@ export default function CalendarTab() {
                 isPeriod && styles.periodText,
                 isNoPeriod && styles.noPeriodText,
                 isPredicted && styles.predictedText,
+                isFertile && !isPeriod && styles.fertileText,
                 isToday && !isPeriod && styles.todayText,
               ]}>
               {day}
@@ -1091,8 +1092,8 @@ export default function CalendarTab() {
       <ScreenFade>
         <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent}>
           <ScreenHeader
-            title="Period Calendar"
-            subtitle={lastPeriodMode ? 'Tap the first day of your last period' : 'Tap a day to log or edit'}
+            title="Your cycle"
+            subtitle={lastPeriodMode ? 'Tap the first day of your last period' : 'Tap a day to make a note'}
             icon={<CalendarIcon size={21} color={theme.colors.primary} />}
           />
           {lastPeriodMode && (
@@ -1229,28 +1230,33 @@ export default function CalendarTab() {
                 <Text style={styles.legendText}>Period</Text>
               </View>
               <View style={styles.legendItem}>
-                <View
-                  style={[
-                    styles.legendDot,
-                    { backgroundColor: theme.isDark ? '#666666' : '#c9c9c9' },
-                  ]}
-                />
+                <View style={[styles.legendDot, { backgroundColor: theme.colors.textTertiary }]} />
                 <Text style={styles.legendText}>No Period</Text>
               </View>
               <View style={styles.legendItem}>
-                <View style={[styles.legendDot, { backgroundColor: theme.colors.primaryWeak }]} />
+                <View
+                  style={[
+                    styles.legendDot,
+                    { backgroundColor: 'transparent', borderWidth: 1.3, borderColor: theme.colors.primary },
+                  ]}
+                />
                 <Text style={styles.legendText}>Predicted</Text>
               </View>
               <View style={styles.legendItem}>
-                <View style={[styles.legendDot, { backgroundColor: OVULATION_COLOR }]} />
+                <View style={[styles.legendDot, { backgroundColor: theme.colors.teal }]} />
                 <Text style={styles.legendText}>Ovulation</Text>
               </View>
               <View style={styles.legendItem}>
-                <View style={[styles.legendDot, { backgroundColor: theme.colors.tealSoft }]} />
+                <View style={[styles.legendDot, { backgroundColor: theme.colors.tealSoft, borderWidth: 1, borderColor: theme.colors.teal }]} />
                 <Text style={styles.legendText}>Fertile window</Text>
               </View>
               <View style={styles.legendItem}>
-                <View style={[styles.legendDot, styles.legendTodayDot]} />
+                <View
+                  style={[
+                    styles.legendDot,
+                    { backgroundColor: 'transparent', borderWidth: 1.3, borderColor: theme.colors.today },
+                  ]}
+                />
                 <Text style={styles.legendText}>Today</Text>
               </View>
             </View>
@@ -1546,7 +1552,6 @@ export default function CalendarTab() {
                         editingData?.symptoms.includes(symptom.id) && styles.symptomChipSelected,
                       ]}
                       onPress={() => toggleModalSymptom(symptom.id)}>
-                      <Text style={styles.symptomEmoji}>{symptom.icon}</Text>
                       <Text style={[
                         styles.symptomText,
                         editingData?.symptoms.includes(symptom.id) && styles.symptomTextSelected,
@@ -1568,7 +1573,7 @@ export default function CalendarTab() {
                   accessibilityState={{ checked: Boolean(editingData?.isOvulation) }}
                   style={[styles.ovulationButton, editingData?.isOvulation && styles.ovulationButtonActive]}
                   onPress={toggleModalOvulation}>
-                  <Egg size={20} color={editingData?.isOvulation ? theme.colors.white : OVULATION_COLOR} />
+                  <Egg size={19} color={editingData?.isOvulation ? theme.colors.onPrimary : theme.colors.teal} />
                   <Text style={[styles.ovulationButtonText, editingData?.isOvulation && styles.ovulationButtonTextActive]}>
                     {editingData?.isOvulation ? 'Ovulation Day' : 'No Ovulation'}
                   </Text>
@@ -1601,19 +1606,19 @@ const createStyles = (theme: any) => StyleSheet.create({
   savedFeedback: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.base,
+    gap: 10,
     backgroundColor: theme.colors.surface,
-    borderRadius: radii.card,
+    borderRadius: 18,
     borderWidth: 1,
     borderColor: theme.colors.border,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.base,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
     ...cardShadow(theme),
   },
   savedFeedbackIcon: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
     backgroundColor: theme.colors.successSoft,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1623,6 +1628,9 @@ const createStyles = (theme: any) => StyleSheet.create({
     minWidth: 0,
   },
   savedFeedbackDetail: {
+    fontFamily: 'DMSans_400Regular',
+    fontSize: 10.5,
+    lineHeight: 15,
     color: theme.colors.textSecondary,
     marginTop: 2,
   },
@@ -1712,9 +1720,11 @@ const createStyles = (theme: any) => StyleSheet.create({
   calendarCard: {
     backgroundColor: theme.colors.surface,
     marginHorizontal: 20,
-    marginTop: 2,
-    padding: 14,
-    borderRadius: radii.hero,
+    marginTop: 8,
+    paddingHorizontal: 12,
+    paddingTop: 12,
+    paddingBottom: 11,
+    borderRadius: 24,
     borderWidth: 1,
     borderColor: theme.colors.border,
     ...cardShadow(theme),
@@ -1726,14 +1736,18 @@ const createStyles = (theme: any) => StyleSheet.create({
     marginBottom: 6,
   },
   monthButton: {
-    width: 44,
-    height: 44,
-    borderRadius: radii.sm,
-    backgroundColor: theme.colors.secondary,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
   },
   monthYear: {
+    fontFamily: 'Fraunces_500Medium',
+    fontSize: 19,
+    lineHeight: 24,
+    fontWeight: '500',
+    letterSpacing: -0.2,
     color: theme.colors.text,
     flexShrink: 1,
     textAlign: 'center',
@@ -1743,19 +1757,19 @@ const createStyles = (theme: any) => StyleSheet.create({
     alignSelf: 'center',
     overflow: 'hidden',
     textAlign: 'center',
+    fontFamily: 'DMSans_600SemiBold',
     fontSize: 9,
-    fontWeight: '800',
-    letterSpacing: 0.8,
-    color: theme.colors.today,
-    backgroundColor: theme.colors.todaySoft,
-    borderRadius: radii.pill,
+    fontWeight: '600',
+    letterSpacing: 1.2,
+    color: theme.colors.textTertiary,
     paddingHorizontal: 8,
-    paddingVertical: 4,
-    marginBottom: 8,
+    paddingVertical: 2,
+    marginBottom: 4,
   },
   todayCaptionLabel: {
-    color: theme.colors.today,
-    fontWeight: '800',
+    color: theme.colors.primary,
+    fontFamily: 'DMSans_600SemiBold',
+    fontWeight: '600',
   },
   calendarViewport: {
     overflow: 'hidden',
@@ -1771,16 +1785,15 @@ const createStyles = (theme: any) => StyleSheet.create({
   },
   dayHeaders: {
     flexDirection: 'row',
-    paddingBottom: 7,
-    borderBottomWidth: 1,
-    borderBottomColor: theme.colors.border,
+    paddingBottom: 5,
   },
   dayHeader: {
     flex: 1,
+    fontFamily: 'DMSans_600SemiBold',
     fontSize: 9,
-    fontWeight: '800',
-    letterSpacing: 0.6,
-    color: theme.colors.textSecondary,
+    fontWeight: '600',
+    letterSpacing: 1.1,
+    color: theme.colors.textTertiary,
     textAlign: 'center',
   },
   calendarGrid: {
@@ -1790,170 +1803,196 @@ const createStyles = (theme: any) => StyleSheet.create({
   },
   emptyDay: {
     width: '14.2857%',
-    height: 44,
+    height: 39,
   },
   dayCell: {
     width: '14.2857%',
-    height: 44,
+    height: 39,
     justifyContent: 'center',
     alignItems: 'center',
   },
   dayInner: {
-    width: 34,
-    height: 34,
-    borderRadius: radii.day,
-    overflow: 'hidden',
+    width: 35,
+    height: 35,
+    borderRadius: 17.5,
     justifyContent: 'center',
     alignItems: 'center',
     position: 'relative',
+    overflow: 'visible',
   },
   dayText: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontFamily: 'DMSans_500Medium',
+    fontSize: 13.5,
+    fontWeight: '500',
     color: theme.colors.text,
   },
   todayMarker: {
     position: 'absolute',
-    top: 0,
-    left: 0,
-    width: 34,
-    height: 34,
-    borderRadius: radii.day,
-    borderWidth: 2,
+    top: -3,
+    left: -3,
+    width: 41,
+    height: 41,
+    borderRadius: 20.5,
+    borderWidth: 1.6,
     borderColor: theme.colors.today,
     backgroundColor: 'transparent',
   },
   todayText: {
     color: theme.colors.today,
-    fontWeight: '800',
+    fontFamily: 'DMSans_500Medium',
+    fontWeight: '500',
   },
   periodDay: {
     backgroundColor: theme.colors.primary,
   },
   periodText: {
-    color: theme.colors.white,
-    fontWeight: '800',
+    color: theme.colors.onPrimary,
+    fontFamily: 'DMSans_600SemiBold',
+    fontWeight: '600',
   },
   noPeriodText: {
     color: theme.colors.textSecondary,
-    fontWeight: '500',
+    fontFamily: 'DMSans_400Regular',
+    fontWeight: '400',
   },
   noPeriodDot: {
     position: 'absolute',
-    bottom: 4,
-    right: 5,
+    bottom: 0,
+    left: '50%',
+    marginLeft: -2,
     width: 4,
     height: 4,
     borderRadius: 2,
-    backgroundColor: theme.isDark ? '#666666' : '#c9c9c9',
+    backgroundColor: theme.colors.textTertiary,
+    opacity: 0.8,
   },
   predictedDay: {
-    backgroundColor: theme.colors.primaryWeak,
+    backgroundColor: 'transparent',
+    borderWidth: 1.3,
+    borderColor: theme.colors.primary,
   },
   predictedText: {
-    color: theme.isDark ? '#ffb3d1' : '#ad1457',
-    fontWeight: '700',
+    color: theme.colors.primaryText,
+    fontFamily: 'DMSans_600SemiBold',
+    fontWeight: '600',
   },
   fertileWindowDay: {
     backgroundColor: theme.colors.tealSoft,
   },
+  fertileText: {
+    color: theme.colors.tealText,
+    fontFamily: 'DMSans_600SemiBold',
+    fontWeight: '600',
+  },
   ovulationDot: {
     position: 'absolute',
-    bottom: 3,
+    bottom: 1,
     left: '50%',
-    marginLeft: -2.5,
-    width: 5,
-    height: 5,
-    borderRadius: 2.5,
-    backgroundColor: OVULATION_COLOR,
+    marginLeft: -2.25,
+    width: 4.5,
+    height: 4.5,
+    borderRadius: 2.25,
+    backgroundColor: theme.colors.teal,
   },
   ovulationDotPredicted: {
     backgroundColor: 'transparent',
-    borderWidth: 1.5,
-    borderColor: OVULATION_COLOR,
+    borderWidth: 1.3,
+    borderColor: theme.colors.teal,
   },
   legendTodayDot: {
     backgroundColor: 'transparent',
-    borderWidth: 1.5,
+    borderWidth: 1.3,
     borderColor: theme.colors.today,
   },
   fertilityValue: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontFamily: 'Fraunces_500Medium',
+    fontSize: 14.5,
+    fontWeight: '500',
     color: theme.colors.tealText,
     flexShrink: 1,
     textAlign: 'right',
   },
   fertilityNote: {
-    fontSize: 11,
-    lineHeight: 16,
-    color: theme.colors.textSecondary,
-    fontStyle: 'italic',
-    marginTop: 8,
+    fontFamily: 'Fraunces_500Medium_Italic',
+    fontSize: 10.5,
+    lineHeight: 15,
+    color: theme.colors.textTertiary,
+    marginTop: 6,
   },
   fertilityEmpty: {
-    fontSize: 12,
+    fontFamily: 'DMSans_400Regular',
+    fontSize: 11.5,
     lineHeight: 17,
     color: theme.colors.textSecondary,
     textAlign: 'center',
-    fontStyle: 'italic',
-    paddingVertical: 10,
+    paddingVertical: 8,
   },
   ovulationButton: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    padding: 14,
-    borderRadius: radii.button,
-    borderWidth: 1.5,
-    borderColor: OVULATION_COLOR,
-    backgroundColor: theme.colors.tealSoft,
+    padding: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: theme.colors.border,
+    backgroundColor: 'transparent',
   },
   ovulationButtonActive: {
-    backgroundColor: OVULATION_COLOR,
+    backgroundColor: theme.colors.tealSoft,
+    borderColor: theme.colors.teal,
   },
   ovulationButtonText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: OVULATION_COLOR,
-    marginLeft: 8,
+    fontFamily: 'DMSans_500Medium',
+    fontSize: 12.5,
+    fontWeight: '500',
+    color: theme.colors.textSecondary,
+    marginLeft: 9,
   },
   ovulationButtonTextActive: {
-    color: '#fff',
+    color: theme.colors.tealText,
+    fontFamily: 'DMSans_600SemiBold',
+    fontWeight: '600',
   },
   ovulationHint: {
-    ...typography.caption,
-    color: theme.colors.textSecondary,
-    marginTop: 10,
-    textAlign: 'center',
-    fontStyle: 'italic',
+    fontFamily: 'DMSans_400Regular',
+    fontSize: 10.5,
+    lineHeight: 15,
+    color: theme.colors.textTertiary,
+    marginTop: 7,
   },
   legend: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 7,
+    columnGap: 6,
+    rowGap: 6,
     borderTopWidth: 1,
     borderTopColor: theme.colors.border,
-    marginTop: 7,
+    marginTop: 6,
     paddingTop: 9,
+    paddingHorizontal: 4,
   },
   legendItem: {
+    width: '31.5%',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 6,
   },
   legendDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
   },
   legendText: {
-    fontSize: 11,
+    fontFamily: 'DMSans_400Regular',
+    fontSize: 9.5,
     color: theme.colors.textSecondary,
   },
   sectionCard: {
-    marginHorizontal: 20,
+    marginHorizontal: 22,
     marginTop: 0,
+    backgroundColor: 'transparent',
+    borderWidth: 0,
+    paddingHorizontal: 0,
+    paddingVertical: 4,
   },
   predictionInfo: {
     gap: 0,
@@ -1963,7 +2002,7 @@ const createStyles = (theme: any) => StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     gap: 8,
-    paddingVertical: 10,
+    paddingVertical: 8,
     borderBottomWidth: 1,
     borderBottomColor: theme.colors.border,
   },
@@ -1971,33 +2010,49 @@ const createStyles = (theme: any) => StyleSheet.create({
     borderBottomWidth: 0,
   },
   predictionInfoLabel: {
-    fontSize: 12,
+    fontFamily: 'DMSans_400Regular',
+    fontSize: 11.5,
     flexShrink: 1,
     color: theme.colors.textSecondary,
   },
   predictionInfoValue: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontFamily: 'Fraunces_500Medium',
+    fontSize: 15,
+    fontWeight: '500',
     color: theme.colors.primaryText,
   },
   predictionNote: {
-    fontSize: 11,
-    lineHeight: 16,
-    color: theme.colors.textSecondary,
-    fontStyle: 'italic',
-    marginTop: 8,
+    fontFamily: 'Fraunces_500Medium_Italic',
+    fontSize: 10.5,
+    lineHeight: 15,
+    color: theme.colors.textTertiary,
+    marginTop: 6,
   },
   clickableDay: {
     opacity: 0.9,
   },
   modalCard: {
+    backgroundColor: 'transparent',
+    elevation: 0,
+    shadowOpacity: 0,
+    shadowRadius: 0,
+    borderWidth: 0,
+    borderBottomWidth: 1,
+    borderBottomColor: theme.colors.border,
+    borderRadius: 0,
     marginHorizontal: 20,
-    marginVertical: 8,
+    marginVertical: 0,
+    paddingHorizontal: 2,
+    paddingVertical: 13,
   },
   modalCardTitle: {
-    ...typography.cardTitle,
+    fontFamily: 'Fraunces_500Medium',
+    fontSize: 18,
+    lineHeight: 23,
+    fontWeight: '500',
+    letterSpacing: -0.2,
     color: theme.colors.text,
-    marginBottom: 14,
+    marginBottom: 10,
   },
   periodHeader: {
     flexDirection: 'row',
@@ -2006,7 +2061,11 @@ const createStyles = (theme: any) => StyleSheet.create({
     gap: spacing.base,
   },
   periodTitle: {
-    ...typography.cardTitle,
+    fontFamily: 'Fraunces_500Medium',
+    fontSize: 18,
+    lineHeight: 23,
+    fontWeight: '500',
+    letterSpacing: -0.2,
     color: theme.colors.text,
     flexShrink: 1,
   },
@@ -2018,20 +2077,21 @@ const createStyles = (theme: any) => StyleSheet.create({
     paddingLeft: spacing.base,
   },
   periodSwitchText: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontFamily: 'DMSans_500Medium',
+    fontSize: 11,
+    fontWeight: '500',
     color: theme.colors.textSecondary,
   },
   periodSwitchTextOn: {
     color: theme.colors.primaryText,
   },
   switchTrack: {
-    width: 52,
-    height: 30,
+    width: 42,
+    height: 25,
     borderRadius: radii.pill,
-    backgroundColor: theme.colors.secondary,
+    backgroundColor: theme.colors.cardDeep,
     borderWidth: 1,
-    borderColor: theme.colors.borderStrong,
+    borderColor: theme.colors.border,
     padding: 3,
     justifyContent: 'center',
   },
@@ -2040,23 +2100,22 @@ const createStyles = (theme: any) => StyleSheet.create({
     borderColor: theme.colors.primary,
   },
   switchThumb: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    backgroundColor: theme.colors.surface,
-    ...cardShadow(theme),
+    width: 17,
+    height: 17,
+    borderRadius: 9,
+    backgroundColor: theme.colors.textTertiary,
   },
   switchThumbOn: {
     alignSelf: 'flex-end',
     backgroundColor: theme.colors.white,
   },
   flowSection: {
-    marginTop: 16,
+    marginTop: 12,
   },
   flowSectionTitle: {
     ...typography.micro,
-    color: theme.colors.textSecondary,
-    marginBottom: 9,
+    color: theme.colors.textTertiary,
+    marginBottom: 8,
   },
   flowButtons: {
     flexDirection: 'row',
@@ -2068,25 +2127,27 @@ const createStyles = (theme: any) => StyleSheet.create({
     flexBasis: 72,
     minHeight: 44,
     paddingHorizontal: spacing.sm,
-    paddingVertical: 10,
-    borderRadius: radii.sm,
+    paddingVertical: 9,
+    borderRadius: radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: theme.colors.secondary,
+    backgroundColor: 'transparent',
     borderWidth: 1,
-    borderColor: theme.colors.borderStrong,
+    borderColor: theme.colors.border,
   },
   flowButtonActive: {
     backgroundColor: theme.colors.primarySoft,
     borderColor: theme.colors.primary,
   },
   flowButtonText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: theme.colors.text,
+    fontFamily: 'DMSans_500Medium',
+    fontSize: 12,
+    fontWeight: '500',
+    color: theme.colors.textSecondary,
   },
   flowButtonTextActive: {
-    fontWeight: '800',
+    fontFamily: 'DMSans_600SemiBold',
+    fontWeight: '600',
     color: theme.colors.primaryText,
   },
   symptomsGrid: {
@@ -2098,27 +2159,30 @@ const createStyles = (theme: any) => StyleSheet.create({
     minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: theme.colors.secondary,
-    paddingVertical: 9,
+    backgroundColor: 'transparent',
+    paddingVertical: 8,
     paddingHorizontal: 12,
     borderRadius: radii.pill,
     borderWidth: 1,
     borderColor: theme.colors.border,
   },
   symptomChipSelected: {
-    backgroundColor: theme.colors.primary,
+    backgroundColor: theme.colors.primarySoft,
+    borderColor: theme.colors.primary,
   },
   symptomEmoji: {
     fontSize: 16,
     marginRight: 6,
   },
   symptomText: {
-    ...typography.caption,
+    fontFamily: 'DMSans_400Regular',
+    fontSize: 11.5,
     color: theme.colors.textSecondary,
   },
   symptomTextSelected: {
-    color: theme.colors.white,
-    fontWeight: '500',
+    color: theme.colors.primaryText,
+    fontFamily: 'DMSans_600SemiBold',
+    fontWeight: '600',
   },
 
 });

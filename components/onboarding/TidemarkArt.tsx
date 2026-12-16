@@ -336,9 +336,10 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
   },
   illustrationLabel: {
-    fontSize: 8.5,
-    letterSpacing: 1.6,
-    fontWeight: '800',
+    fontFamily: 'DMSans_600SemiBold',
+    fontSize: 9,
+    letterSpacing: 1.4,
+    fontWeight: '600',
   },
   illustrationRule: {
     flex: 1,
@@ -346,7 +347,7 @@ const styles = StyleSheet.create({
   },
   calendarCard: {
     borderWidth: 1,
-    borderRadius: 18,
+    borderRadius: 22,
     padding: spacing.lg,
   },
   calendarHead: {
@@ -360,14 +361,16 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
   },
   calendarMonth: {
-    fontSize: 15,
-    fontWeight: '800',
+    fontFamily: 'Fraunces_500Medium',
+    fontSize: 17,
+    fontWeight: '500',
     letterSpacing: -0.2,
   },
   calendarYear: {
-    fontSize: 10,
-    fontWeight: '600',
-    letterSpacing: 0.4,
+    fontFamily: 'Fraunces_500Medium_Italic',
+    fontSize: 11.5,
+    fontWeight: '500',
+    letterSpacing: 0.2,
   },
   calendarNav: {
     flexDirection: 'row',
@@ -386,8 +389,9 @@ const styles = StyleSheet.create({
   calendarWeekday: {
     flex: 1,
     textAlign: 'center',
+    fontFamily: 'DMSans_600SemiBold',
     fontSize: 8.5,
-    fontWeight: '800',
+    fontWeight: '600',
     letterSpacing: 1,
   },
   calendarDayCell: {
@@ -397,13 +401,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   calendarDay: {
+    fontFamily: 'DMSans_400Regular',
     fontSize: 11.5,
-    fontWeight: '600',
+    fontWeight: '400',
   },
   calendarSelectedDay: {
     width: 30,
     height: 30,
-    borderRadius: 10,
+    borderRadius: 15,
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
@@ -434,8 +439,9 @@ const styles = StyleSheet.create({
     borderRadius: 3,
   },
   periodChipText: {
+    fontFamily: 'DMSans_600SemiBold',
     fontSize: 9,
-    fontWeight: '800',
+    fontWeight: '600',
   },
   calendarHint: {
     fontSize: 9.5,

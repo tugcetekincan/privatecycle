@@ -329,15 +329,15 @@ export default function SettingsTab() {
         <ScrollView style={styles.scrollView}>
           <ScreenHeader
             title="Settings"
-            subtitle="Preferences, privacy and backups"
+            subtitle="Your preferences and your data"
             icon={<SettingsIcon size={21} color={theme.colors.primary} />}
           />
 
           <SectionHeader title="APP SETTINGS" dotColor={theme.colors.primary} />
-          <Card style={styles.sectionCard} padding={14}>
+          <Card style={styles.sectionCard} padding={16}>
             <SettingsRow
               testID="settings-notifications"
-              icon={<Bell size={15} color={theme.colors.primary} />}
+              icon={<Bell size={19} color={theme.colors.textSecondary} />}
               tone="primary"
               title="Notifications"
               subtitle={notificationSummary}
@@ -346,11 +346,12 @@ export default function SettingsTab() {
             />
             <SettingsRow
               last
-              icon={<Moon size={15} color={theme.colors.textSecondary} />}
+              icon={<Moon size={19} color={theme.colors.textSecondary} />}
               title="Dark mode"
               subtitle="Switch to the dark theme"
               right={
                 <Switch
+              {...({ activeThumbColor: theme.colors.white } as any)}
                   testID="settings-darkmode-switch"
                   accessibilityLabel="Dark mode"
                   value={isDark}
@@ -363,11 +364,11 @@ export default function SettingsTab() {
           </Card>
 
           <SectionHeader title="PRIVACY" dotColor={theme.colors.teal} />
-          <Card style={styles.sectionCard} padding={14}>
+          <Card style={styles.sectionCard} padding={16}>
             <SettingsRow
               last
               testID="settings-private-calendar"
-              icon={<Shield size={15} color={theme.colors.teal} />}
+              icon={<Shield size={19} color={theme.colors.textSecondary} />}
               tone="teal"
               title="Private calendar"
               subtitle="PIN-protected personal log"
@@ -377,10 +378,10 @@ export default function SettingsTab() {
           </Card>
 
           <SectionHeader title="SUPPORT" dotColor={theme.colors.success} />
-          <Card style={styles.sectionCard} padding={14}>
+          <Card style={styles.sectionCard} padding={16}>
             <SettingsRow
               testID="settings-help"
-              icon={<HelpCircle size={15} color={theme.colors.success} />}
+              icon={<HelpCircle size={19} color={theme.colors.textSecondary} />}
               tone="success"
               title="Help & FAQ"
               onPress={showHelp}
@@ -389,7 +390,7 @@ export default function SettingsTab() {
             <SettingsRow
               last
               testID="settings-about"
-              icon={<SettingsIcon size={15} color={theme.colors.textSecondary} />}
+              icon={<SettingsIcon size={19} color={theme.colors.textSecondary} />}
               title="About"
               onPress={showAbout}
               right={<ChevronRight size={16} color={theme.colors.textSecondary} />}
@@ -397,7 +398,7 @@ export default function SettingsTab() {
           </Card>
 
           <SectionHeader title="BACKUP & RESTORE" meta="Local only" dotColor={theme.colors.primary} />
-          <Card style={styles.sectionCard} padding={14}>
+          <Card style={styles.sectionCard} padding={16}>
             {isWeb && (
               <View
                 style={[
@@ -413,11 +414,12 @@ export default function SettingsTab() {
 
             {!isWeb && (
               <SettingsRow
-                icon={<RefreshCw size={15} color={theme.colors.textSecondary} />}
+                icon={<RefreshCw size={19} color={theme.colors.textSecondary} />}
                 title="Auto backup"
                 subtitle="Automatically create backups"
                 right={
                   <Switch
+              {...({ activeThumbColor: theme.colors.white } as any)}
                     testID="settings-auto-backup-switch"
                     accessibilityLabel="Automatic backups"
                     value={backupSettings.autoBackupEnabled}
@@ -432,7 +434,7 @@ export default function SettingsTab() {
             {!isWeb && backupSettings.autoBackupEnabled && (
               <SettingsRow
                 testID="settings-backup-frequency"
-                icon={<Clock size={15} color={theme.colors.textSecondary} />}
+                icon={<Clock size={19} color={theme.colors.textSecondary} />}
                 title="Backup frequency"
                 subtitle={`Currently: ${backupSettings.autoBackupFrequency}`}
                 onPress={() => {
@@ -464,7 +466,7 @@ export default function SettingsTab() {
               <SettingsRow
                 testID="settings-create-backup"
                 disabled={loading}
-                icon={<HardDrive size={15} color={theme.colors.primary} />}
+                icon={<HardDrive size={19} color={theme.colors.textSecondary} />}
                 tone="primary"
                 title="Create backup"
                 subtitle="Save a copy on this device"
@@ -482,7 +484,7 @@ export default function SettingsTab() {
             <SettingsRow
               testID="settings-export"
               disabled={loading}
-              icon={<Download size={15} color={theme.colors.primary} />}
+              icon={<Download size={19} color={theme.colors.textSecondary} />}
               tone="primary"
               title="Export backup"
               subtitle="Save a JSON copy of your data"
@@ -500,7 +502,7 @@ export default function SettingsTab() {
               last={isWeb}
               testID="settings-import"
               disabled={loading}
-              icon={<Upload size={15} color={theme.colors.success} />}
+              icon={<Upload size={19} color={theme.colors.textSecondary} />}
               tone="success"
               title="Import backup"
               subtitle="Restore from a backup file"
@@ -518,7 +520,7 @@ export default function SettingsTab() {
               <SettingsRow
                 testID="settings-delete-backup"
                 last
-                icon={<HardDrive size={15} color={theme.colors.error} />}
+                icon={<HardDrive size={19} color={theme.colors.error} />}
                 title="Delete latest backup"
                 titleColor={theme.colors.error}
                 onPress={deleteBackup}
@@ -576,10 +578,10 @@ export default function SettingsTab() {
           {__DEV__ && (
             <>
               <SectionHeader title="DEVELOPER" dotColor={theme.colors.warning} />
-              <Card style={styles.sectionCard} padding={14}>
+              <Card style={styles.sectionCard} padding={16}>
                 <SettingsRow
                   testID="settings-dev-seed"
-                  icon={<Database size={15} color={theme.colors.primary} />}
+                  icon={<Database size={19} color={theme.colors.textSecondary} />}
                   tone="primary"
                   title="Load demo data"
                   subtitle="Replace the database with deterministic sample data"
@@ -589,7 +591,7 @@ export default function SettingsTab() {
                 <SettingsRow
                   last
                   testID="settings-dev-reset"
-                  icon={<RefreshCw size={15} color={theme.colors.error} />}
+                  icon={<RefreshCw size={19} color={theme.colors.error} />}
                   title="Reset demo data"
                   titleColor={theme.colors.error}
                   onPress={confirmResetDemoData}
@@ -600,11 +602,11 @@ export default function SettingsTab() {
           )}
 
           <SectionHeader title="DATA MANAGEMENT" dotColor={theme.colors.error} />
-          <Card style={styles.sectionCard} padding={14}>
+          <Card style={styles.sectionCard} padding={16}>
             <SettingsRow
               last
               testID="settings-clear-all"
-              icon={<Trash2 size={15} color={theme.colors.error} />}
+              icon={<Trash2 size={19} color={theme.colors.error} />}
               title="Clear all data"
               titleColor={theme.colors.error}
               subtitle="Delete cycle data, private activity and backups"
@@ -613,29 +615,17 @@ export default function SettingsTab() {
             />
           </Card>
 
-          <Card style={styles.privacyNote} padding={14}>
-            <IconTile size={30} tone="success">
-              <Shield size={15} color={theme.colors.success} />
-            </IconTile>
+          <View style={styles.privacyNote}>
+            <View style={{ marginTop: 2 }}>
+              <Shield size={16} color={theme.colors.primary} />
+            </View>
             <View style={styles.privacyCopy}>
-              <Text
-                style={[
-                  typography.rowTitle,
-                  { color: theme.isDark ? '#a5d6a7' : '#2e7d32' },
-                ]}>
-                Your privacy matters
-              </Text>
-              <Text
-                style={[
-                  typography.caption,
-                  styles.privacyText,
-                  { color: theme.isDark ? '#a5d6a7' : '#388e3c' },
-                ]}>
-                All data stays on your device. Nothing is collected or synced. Private entries are
+              <Text style={styles.privacyText}>
+                Everything stays on this device. No account, no cloud — private entries are
                 PIN-locked and only included in backups if you opt in.
               </Text>
             </View>
-          </Card>
+          </View>
         </ScrollView>
       </ScreenFade>
       <DialogComponent />
@@ -663,10 +653,11 @@ const createStyles = (theme: any) =>
       flexDirection: 'row',
       alignItems: 'flex-start',
       gap: 8,
-      padding: 8,
-      borderRadius: radii.sm,
+      padding: 10,
+      borderRadius: 14,
       borderWidth: 1,
-      marginBottom: 8,
+      marginBottom: 6,
+      marginHorizontal: -2,
     },
     webNoticeText: {
       flex: 1,
@@ -684,18 +675,18 @@ const createStyles = (theme: any) =>
     privacyNote: {
       flexDirection: 'row',
       alignItems: 'flex-start',
-      gap: 10,
-      marginHorizontal: 20,
+      gap: 9,
+      marginHorizontal: 24,
       marginTop: 20,
       marginBottom: 24,
-      backgroundColor: theme.colors.successSoft,
-      borderColor: theme.colors.successSoft,
     },
     privacyCopy: {
       flex: 1,
     },
     privacyText: {
-      marginTop: 2,
-      lineHeight: 16,
+      fontFamily: 'Fraunces_500Medium_Italic',
+      fontSize: 12,
+      lineHeight: 18,
+      color: theme.colors.textSecondary,
     },
   });

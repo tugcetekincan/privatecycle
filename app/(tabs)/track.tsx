@@ -40,6 +40,7 @@ import { useTheme } from '@/hooks/useTheme';
 import { useOpenCalendar } from '@/hooks/useOpenCalendar';
 import ScreenHeader from '@/components/ui/ScreenHeader';
 import SectionHeader from '@/components/ui/SectionHeader';
+import MoodFace from '@/components/MoodFace';
 import { Card, GradientCard } from '@/components/ui/Card';
 import Pill from '@/components/ui/Pill';
 import PrimaryButton from '@/components/ui/PrimaryButton';
@@ -636,9 +637,7 @@ export default function OverviewTab() {
                                 backgroundColor:
                                   index === cyclePoints.length - 1
                                     ? theme.colors.primary
-                                    : theme.isDark
-                                      ? '#5a2437'
-                                      : '#f8bbd0',
+                                    : theme.colors.primaryWeak,
                               },
                             ]}
                           />
@@ -782,7 +781,7 @@ export default function OverviewTab() {
                       style={styles.symptomRow}>
                       <View style={styles.symptomHeader}>
                         <View style={styles.symptomInfo}>
-                          <Text style={styles.symptomEmoji}>{meta.icon}</Text>
+                          <View style={[styles.symptomDot, { backgroundColor: pattern.dominantPhase ? phaseColors[pattern.dominantPhase] : theme.colors.textTertiary }]} />
                           <Text style={styles.symptomName}>{meta.label}</Text>
                         </View>
                         <Text
@@ -939,13 +938,7 @@ export default function OverviewTab() {
                         <Text style={styles.moodPhaseName}>{PHASE_LABELS[entry.phase]}</Text>
                         <View style={styles.moodScoreWrap}>
                           {entry.averageValence !== null && (
-                            <Text style={styles.moodFace}>
-                              {
-                                VALENCE_FACES[
-                                  Math.min(5, Math.max(1, Math.round(entry.averageValence)))
-                                ]
-                              }
-                            </Text>
+                            <MoodFace value={Math.min(5, Math.max(1, Math.round(entry.averageValence)))} size={19} color={theme.colors.textSecondary} />
                           )}
                           <Text style={styles.moodScore}>
                             {entry.averageValence !== null ? entry.averageValence.toFixed(1) : '—'}
@@ -977,9 +970,7 @@ export default function OverviewTab() {
                         </Text>
                         {entry.valence > 0 ? (
                           <>
-                            <Text style={styles.recentMoodFace}>
-                              {VALENCE_FACES[Math.min(5, Math.max(1, entry.valence))]}
-                            </Text>
+                            <MoodFace value={Math.min(5, Math.max(1, entry.valence))} size={16} color={theme.colors.textSecondary} />
                             <Text
                               testID={`overview-mood-recent-${entry.date}-rating`}
                               style={styles.recentMoodScore}>
@@ -1087,16 +1078,18 @@ const createStyles = (theme: any) =>
     },
     heroCard: {
       marginHorizontal: 20,
-      marginTop: 2,
+      marginTop: 6,
     },
     startEyebrow: {
       ...typography.micro,
       color: theme.colors.primaryText,
     },
     startTitle: {
-      ...typography.cardTitle,
-      fontSize: 21,
-      lineHeight: 25,
+      fontFamily: 'Fraunces_500Medium',
+      fontSize: 23,
+      lineHeight: 27,
+      letterSpacing: -0.4,
+      fontWeight: '500',
       color: theme.colors.text,
       marginTop: spacing.xs,
     },
@@ -1162,10 +1155,9 @@ const createStyles = (theme: any) =>
       flex: 1,
     },
     heroKicker: {
-      fontSize: 10,
-      fontWeight: '800',
-      letterSpacing: 1,
-      color: theme.colors.textSecondary,
+      ...typography.micro,
+      fontSize: 9.5,
+      color: theme.colors.textTertiary,
     },
     heroNumberRow: {
       flexDirection: 'row',
@@ -1174,28 +1166,29 @@ const createStyles = (theme: any) =>
       marginTop: 4,
     },
     heroNumber: {
-      fontSize: 44,
-      fontWeight: '800',
-      lineHeight: 48,
+      fontFamily: 'Fraunces_500Medium',
+      fontSize: 54,
+      fontWeight: '500',
+      lineHeight: 56,
+      letterSpacing: -1.4,
       color: theme.colors.text,
     },
     heroNumberUnit: {
-      fontSize: 13,
-      fontWeight: '600',
+      fontFamily: 'DMSans_400Regular',
+      fontSize: 12,
+      fontWeight: '400',
       color: theme.colors.textSecondary,
     },
     phasePill: {
       alignSelf: 'flex-start',
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 5,
-      backgroundColor: theme.isDark ? '#2a1a20' : theme.colors.white,
+      gap: 6,
+      backgroundColor: 'transparent',
       borderRadius: 999,
-      paddingHorizontal: 9,
-      paddingVertical: 5,
-      marginTop: 9,
-      borderWidth: 1,
-      borderColor: theme.isDark ? '#4a2836' : '#fbe4ec',
+      paddingHorizontal: 0,
+      paddingVertical: 0,
+      marginTop: 10,
     },
     phasePillDot: {
       width: 6,
@@ -1203,8 +1196,10 @@ const createStyles = (theme: any) =>
       borderRadius: 3,
     },
     phasePillText: {
+      fontFamily: 'DMSans_500Medium',
       fontSize: 11,
-      fontWeight: '700',
+      fontWeight: '500',
+      color: theme.colors.textSecondary,
     },
     heroEmptyText: {
       fontSize: 12,
@@ -1218,10 +1213,9 @@ const createStyles = (theme: any) =>
       paddingTop: 2,
     },
     heroSideLabel: {
-      fontSize: 9,
-      fontWeight: '800',
-      letterSpacing: 0.9,
-      color: theme.colors.textSecondary,
+      ...typography.micro,
+      fontSize: 9.5,
+      color: theme.colors.textTertiary,
     },
     heroSideValueRow: {
       flexDirection: 'row',
@@ -1230,19 +1224,23 @@ const createStyles = (theme: any) =>
       marginTop: 3,
     },
     heroSideValue: {
-      fontSize: 28,
-      fontWeight: '800',
+      fontFamily: 'Fraunces_500Medium',
+      fontSize: 26,
+      fontWeight: '500',
+      letterSpacing: -0.6,
       color: theme.colors.text,
-      lineHeight: 30,
+      lineHeight: 29,
     },
     heroSideUnit: {
+      fontFamily: 'DMSans_400Regular',
       fontSize: 11,
-      fontWeight: '600',
+      fontWeight: '400',
       color: theme.colors.textSecondary,
     },
     heroSideDate: {
-      fontSize: 11,
-      color: theme.colors.textSecondary,
+      fontFamily: 'DMSans_400Regular',
+      fontSize: 10.5,
+      color: theme.colors.textTertiary,
       marginTop: 2,
     },
     heroEstimateNote: {
@@ -1256,13 +1254,13 @@ const createStyles = (theme: any) =>
     },
     phaseTrack: {
       flexDirection: 'row',
-      height: 8,
-      gap: 2,
+      height: 6,
+      gap: 3,
       position: 'relative',
       overflow: 'visible',
     },
     phaseTrackSegment: {
-      height: 8,
+      height: 6,
     },
     phaseTrackUncertain: {
       backgroundColor: theme.colors.border,
@@ -1283,11 +1281,11 @@ const createStyles = (theme: any) =>
     },
     phaseMarker: {
       position: 'absolute',
-      top: -4,
-      width: 2,
-      height: 16,
+      top: -3,
+      width: 2.5,
+      height: 12,
       marginLeft: -1,
-      borderRadius: 1,
+      borderRadius: 2,
       backgroundColor: theme.colors.text,
       borderWidth: 1,
       borderColor: theme.colors.surface,
@@ -1298,15 +1296,24 @@ const createStyles = (theme: any) =>
       marginTop: 7,
     },
     phaseTrackLabel: {
+      fontFamily: 'DMSans_400Regular',
       fontSize: 9,
-      color: theme.colors.textSecondary,
+      color: theme.colors.textTertiary,
     },
     cycleStats: {
       alignItems: 'stretch',
-      marginHorizontal: 20,
-      marginTop: 10,
-      paddingVertical: 14,
-      paddingHorizontal: 4,
+      backgroundColor: 'transparent',
+      borderWidth: 0,
+      borderTopWidth: 1,
+      borderBottomWidth: 1,
+      borderColor: theme.colors.border,
+      borderRadius: 0,
+      marginHorizontal: 22,
+      marginTop: 12,
+      paddingVertical: 7,
+      paddingHorizontal: 0,
+      elevation: 0,
+      shadowOpacity: 0,
     },
     cycleStatsRow: {
       flexDirection: 'row',
@@ -1315,8 +1322,8 @@ const createStyles = (theme: any) =>
     cycleStatsRowDivider: {
       height: 1,
       backgroundColor: theme.colors.border,
-      marginVertical: 12,
-      marginHorizontal: 8,
+      marginVertical: 8,
+      marginHorizontal: 0,
     },
     cycleStat: {
       flex: 1,
@@ -1329,9 +1336,11 @@ const createStyles = (theme: any) =>
       gap: 1,
     },
     cycleStatValue: {
-      fontSize: 26,
-      fontWeight: '800',
-      lineHeight: 30,
+      fontFamily: 'Fraunces_500Medium',
+      fontSize: 24,
+      fontWeight: '500',
+      lineHeight: 28,
+      letterSpacing: -0.4,
       color: theme.colors.text,
     },
     cycleStatValueUnknown: {
@@ -1342,14 +1351,16 @@ const createStyles = (theme: any) =>
       paddingVertical: 5,
     },
     cycleStatUnit: {
-      fontSize: 10,
-      fontWeight: '600',
+      fontFamily: 'DMSans_400Regular',
+      fontSize: 9.5,
+      fontWeight: '400',
       color: theme.colors.textSecondary,
     },
     cycleStatLabel: {
-      fontSize: 11,
-      color: theme.colors.textSecondary,
-      marginTop: 3,
+      fontFamily: 'DMSans_400Regular',
+      fontSize: 10,
+      color: theme.colors.textTertiary,
+      marginTop: 2,
     },
     cycleStatDivider: {
       width: 1,
@@ -1357,18 +1368,20 @@ const createStyles = (theme: any) =>
       marginVertical: 2,
     },
     cycleStatHint: {
-      fontSize: 11,
-      lineHeight: 15,
-      color: theme.colors.textSecondary,
+      fontFamily: 'DMSans_400Regular',
+      fontSize: 10,
+      lineHeight: 14,
+      color: theme.colors.textTertiary,
       marginTop: 1,
       textAlign: 'center',
     },
     periodBasisNote: {
-      fontSize: 10,
+      fontFamily: 'Fraunces_500Medium_Italic',
+      fontSize: 10.5,
       lineHeight: 15,
-      color: theme.colors.textSecondary,
-      marginTop: 12,
-      textAlign: 'center',
+      color: theme.colors.textTertiary,
+      marginTop: 10,
+      textAlign: 'left',
     },
     card: {
       marginHorizontal: 20,
@@ -1392,31 +1405,40 @@ const createStyles = (theme: any) =>
       color: theme.colors.text,
     },
     cardMeta: {
-      ...typography.sectionMeta,
-      color: theme.colors.textSecondary,
+      fontFamily: 'DMSans_400Regular',
+      fontSize: 10,
+      lineHeight: 14,
+      color: theme.colors.textTertiary,
     },
     cardIntro: {
-      ...typography.body,
+      fontFamily: 'DMSans_400Regular',
+      fontSize: 10.5,
+      lineHeight: 15,
       color: theme.colors.textSecondary,
-      marginTop: 3,
-      marginBottom: 14,
+      marginTop: 4,
+      marginBottom: 12,
     },
     cardBody: {
       ...typography.body,
+      fontSize: 11.5,
       color: theme.colors.textSecondary,
-      lineHeight: 19,
+      lineHeight: 18,
     },
     emptyPanel: {
       paddingVertical: spacing.xs,
     },
     emptyPanelTitle: {
-      ...typography.rowTitle,
-      fontSize: 14,
-      lineHeight: 19,
+      fontFamily: 'Fraunces_500Medium',
+      fontSize: 20,
+      lineHeight: 25,
+      fontWeight: '500',
+      letterSpacing: -0.3,
       color: theme.colors.text,
     },
     emptyPanelBody: {
-      ...typography.body,
+      fontFamily: 'DMSans_400Regular',
+      fontSize: 11.5,
+      lineHeight: 18,
       color: theme.colors.textSecondary,
       marginTop: spacing.xs,
     },
@@ -1427,7 +1449,9 @@ const createStyles = (theme: any) =>
       paddingRight: spacing.md,
     },
     textActionLabel: {
-      fontWeight: '700',
+      fontFamily: 'DMSans_600SemiBold',
+      fontWeight: '600',
+      fontSize: 11,
     },
     regularityPill: {
       backgroundColor: theme.isDark ? '#1f3a24' : '#e8f5e9',
@@ -1475,11 +1499,11 @@ const createStyles = (theme: any) =>
     },
     cycleBar: {
       width: '100%',
-      maxWidth: 34,
-      borderTopLeftRadius: 5,
-      borderTopRightRadius: 5,
-      borderBottomLeftRadius: 2,
-      borderBottomRightRadius: 2,
+      maxWidth: 30,
+      borderTopLeftRadius: 7,
+      borderTopRightRadius: 7,
+      borderBottomLeftRadius: 3,
+      borderBottomRightRadius: 3,
     },
     cycleAverageLine: {
       position: 'absolute',
@@ -1487,8 +1511,7 @@ const createStyles = (theme: any) =>
       right: 0,
       borderTopWidth: 1,
       borderStyle: 'dashed',
-      borderTopColor: theme.colors.textSecondary,
-      opacity: 0.4,
+      borderTopColor: theme.colors.borderStrong,
     },
     cycleLabels: {
       flexDirection: 'row',
@@ -1499,17 +1522,19 @@ const createStyles = (theme: any) =>
       flexGrow: 1,
       flexShrink: 1,
       textAlign: 'center',
-      fontSize: 9,
-      color: theme.colors.textSecondary,
+      fontFamily: 'DMSans_400Regular',
+      fontSize: 9.5,
+      color: theme.colors.textTertiary,
     },
     cycleChartCaption: {
-      fontSize: 11,
-      color: theme.colors.textSecondary,
-      textAlign: 'center',
+      fontFamily: 'DMSans_400Regular',
+      fontSize: 10.5,
+      color: theme.colors.textTertiary,
+      textAlign: 'left',
       marginTop: 2,
     },
     symptomsList: {
-      gap: 16,
+      gap: 12,
     },
     symptomRow: {
       gap: 5,
@@ -1528,23 +1553,32 @@ const createStyles = (theme: any) =>
       fontSize: 18,
       marginRight: 8,
     },
+    symptomDot: {
+      width: 6,
+      height: 6,
+      borderRadius: 3,
+      marginRight: 7,
+    },
     symptomName: {
-      ...typography.rowTitle,
+      fontFamily: 'DMSans_500Medium',
+      fontSize: 13,
+      fontWeight: '500',
       color: theme.colors.text,
       flex: 1,
     },
     symptomRate: {
-      fontSize: 13,
-      fontWeight: '800',
+      fontFamily: 'Fraunces_500Medium',
+      fontSize: 18,
+      fontWeight: '500',
       color: theme.colors.text,
       marginLeft: 8,
     },
     symptomBarTrack: {
-      height: 9,
-      borderRadius: 5,
+      height: 5,
+      borderRadius: 3,
       overflow: 'hidden',
       flexDirection: 'row',
-      backgroundColor: theme.colors.border,
+      backgroundColor: theme.colors.cardDeep,
     },
     symptomBarSegment: {
       height: '100%',
@@ -1555,8 +1589,9 @@ const createStyles = (theme: any) =>
     },
     symptomBarNeutral: {
       height: '100%',
-      borderRadius: 5,
+      borderRadius: 3,
       backgroundColor: theme.colors.borderStrong,
+      opacity: 0.6,
     },
     symptomFooter: {
       flexDirection: 'row',
@@ -1566,20 +1601,22 @@ const createStyles = (theme: any) =>
       gap: 8,
     },
     symptomCaption: {
-      ...typography.caption,
-      color: theme.colors.textSecondary,
+      fontFamily: 'DMSans_400Regular',
+      fontSize: 10,
+      color: theme.colors.textTertiary,
     },
     symptomPhaseCaption: {
-      ...typography.caption,
-      color: theme.colors.textSecondary,
+      fontFamily: 'DMSans_400Regular',
+      fontSize: 10,
+      color: theme.colors.textTertiary,
       textAlign: 'right',
     },
     phaseLegend: {
       flexDirection: 'row',
       flexWrap: 'wrap',
-      gap: 12,
-      marginTop: 16,
-      paddingTop: 11,
+      gap: 10,
+      marginTop: 12,
+      paddingTop: 9,
       borderTopWidth: 1,
       borderTopColor: theme.colors.border,
     },
@@ -1589,27 +1626,29 @@ const createStyles = (theme: any) =>
       gap: 5,
     },
     phaseLegendDot: {
-      width: 8,
-      height: 8,
-      borderRadius: 4,
+      width: 6,
+      height: 6,
+      borderRadius: 3,
     },
     phaseLegendText: {
-      fontSize: 10,
+      fontFamily: 'DMSans_400Regular',
+      fontSize: 9.5,
       color: theme.colors.textSecondary,
     },
     symptomFootnote: {
-      fontSize: 11,
-      lineHeight: 16,
-      color: theme.colors.textSecondary,
-      fontStyle: 'italic',
-      marginTop: 9,
+      fontFamily: 'Fraunces_500Medium_Italic',
+      fontSize: 10,
+      lineHeight: 15,
+      color: theme.colors.textTertiary,
+      marginTop: 8,
     },
     symptomFootnoteless: {
-      fontSize: 11,
+      fontFamily: 'DMSans_400Regular',
+      fontSize: 10.5,
       lineHeight: 16,
       color: theme.colors.textSecondary,
-      marginTop: 12,
-      paddingTop: 10,
+      marginTop: 10,
+      paddingTop: 9,
       borderTopWidth: 1,
       borderTopColor: theme.colors.border,
     },
@@ -1618,17 +1657,21 @@ const createStyles = (theme: any) =>
       marginTop: 4,
     },
     trendCaption: {
-      fontSize: 11,
-      color: theme.colors.textSecondary,
-      textAlign: 'center',
+      fontFamily: 'DMSans_400Regular',
+      fontSize: 10,
+      color: theme.colors.textTertiary,
+      textAlign: 'left',
       marginTop: 6,
-      marginBottom: 14,
+      marginBottom: 10,
     },
     moodPhaseList: {
-      gap: 12,
+      gap: 0,
     },
     moodPhaseRow: {
       gap: 2,
+      paddingVertical: 8,
+      borderTopWidth: 1,
+      borderTopColor: theme.colors.border,
     },
     moodPhaseMain: {
       flexDirection: 'row',
@@ -1636,7 +1679,9 @@ const createStyles = (theme: any) =>
       alignItems: 'center',
     },
     moodPhaseName: {
-      ...typography.rowTitle,
+      fontFamily: 'DMSans_600SemiBold',
+      fontSize: 11.5,
+      fontWeight: '600',
       color: theme.colors.text,
     },
     moodScoreWrap: {
@@ -1648,15 +1693,18 @@ const createStyles = (theme: any) =>
       fontSize: 15,
     },
     moodScore: {
-      fontSize: 13,
-      fontWeight: '600',
-      color: theme.colors.textSecondary,
+      fontFamily: 'Fraunces_500Medium',
+      fontSize: 15,
+      fontWeight: '500',
+      color: theme.colors.text,
       minWidth: 28,
       textAlign: 'right',
     },
     moodPhaseDetail: {
-      ...typography.caption,
-      color: theme.colors.textSecondary,
+      fontFamily: 'DMSans_400Regular',
+      fontSize: 9.5,
+      lineHeight: 14,
+      color: theme.colors.textTertiary,
     },
     recentMoodList: {
       marginTop: spacing.xs,
@@ -1672,18 +1720,20 @@ const createStyles = (theme: any) =>
     recentMoodDate: {
       width: 58,
       flexShrink: 0,
-      fontSize: 11,
+      fontFamily: 'DMSans_500Medium',
+      fontSize: 10.5,
       lineHeight: 14,
-      fontWeight: '700',
+      fontWeight: '500',
       color: theme.colors.text,
     },
     recentMoodFace: {
       fontSize: 15,
     },
     recentMoodScore: {
+      fontFamily: 'DMSans_600SemiBold',
       fontSize: 11,
       lineHeight: 14,
-      fontWeight: '800',
+      fontWeight: '600',
       color: theme.colors.text,
     },
     recentMoodNoRating: {
@@ -1702,21 +1752,22 @@ const createStyles = (theme: any) =>
     },
     recentMoodTag: {
       borderRadius: radii.pill,
-      backgroundColor: theme.colors.secondary,
-      paddingHorizontal: 6,
+      backgroundColor: theme.colors.cardDeep,
+      paddingHorizontal: 7,
       paddingVertical: 2,
     },
     recentMoodTagText: {
-      fontSize: 11,
+      fontFamily: 'DMSans_500Medium',
+      fontSize: 10,
       lineHeight: 14,
-      fontWeight: '700',
+      fontWeight: '500',
       color: theme.colors.textSecondary,
     },
     moodPartialNote: {
-      fontSize: 11,
+      fontFamily: 'Fraunces_500Medium_Italic',
+      fontSize: 10.5,
       lineHeight: 15,
-      color: theme.colors.textSecondary,
-      fontStyle: 'italic',
+      color: theme.colors.textTertiary,
       marginTop: 10,
     },
     moodPhaseContext: {
@@ -1742,6 +1793,9 @@ const createStyles = (theme: any) =>
       marginBottom: 24,
     },
     footnoteText: {
-      lineHeight: 16,
+      fontFamily: 'DMSans_400Regular',
+      fontSize: 10,
+      lineHeight: 15,
+      color: theme.colors.textTertiary,
     },
   });

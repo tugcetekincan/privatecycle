@@ -320,6 +320,7 @@ export default function NotificationsScreen() {
     label: string
   ) => (
     <Switch
+              {...({ activeThumbColor: theme.colors.white } as any)}
       testID={testID}
       accessibilityLabel={label}
       value={value}
@@ -334,10 +335,10 @@ export default function NotificationsScreen() {
   const preview = previewNotificationCopy(settings);
 
   const renderStyleCard = () => (
-    <Card style={styles.sectionCard} padding={14}>
+    <Card style={styles.sectionCard} padding={16}>
       <SettingsRow
         testID="notifications-privacy"
-        icon={<Shield size={15} color={theme.colors.teal} />}
+        icon={<Shield size={19} color={theme.colors.textSecondary} />}
         tone="teal"
         title="Lock-screen detail"
         subtitle={`${PRIVACY_LABELS[settings.privacy]} · ${PRIVACY_DESCRIPTIONS[settings.privacy]}`}
@@ -347,7 +348,7 @@ export default function NotificationsScreen() {
       <SettingsRow
         last
         testID="notifications-tone"
-        icon={<MessageCircle size={15} color={theme.colors.primary} />}
+        icon={<MessageCircle size={19} color={theme.colors.textSecondary} />}
         tone="primary"
         title="Voice"
         subtitle={`${TONE_LABELS[settings.tone]} · ${TONE_DESCRIPTIONS[settings.tone]}`}
@@ -358,10 +359,10 @@ export default function NotificationsScreen() {
   );
 
   const renderPreview = () => (
-    <Card style={styles.previewCard} padding={14} testID="notifications-preview">
+    <Card style={styles.previewCard} padding={16} testID="notifications-preview">
       <View style={styles.previewHeader}>
         <IconTile size={26} tone="primary">
-          <Bell size={13} color={theme.colors.primary} />
+          <Bell size={13} color={theme.colors.textSecondary} />
         </IconTile>
         <Text style={styles.previewApp}>PRIVATECYCLE</Text>
         <Text style={styles.previewNow}>now</Text>
@@ -376,10 +377,10 @@ export default function NotificationsScreen() {
   );
 
   const renderCycleReminders = () => (
-    <Card style={styles.sectionCard} padding={14}>
+    <Card style={styles.sectionCard} padding={16}>
       <SettingsRow
         testID="notifications-period"
-        icon={<Calendar size={15} color={theme.colors.primary} />}
+        icon={<Calendar size={19} color={theme.colors.textSecondary} />}
         tone="primary"
         title="Period reminder"
         subtitle={`${leadLabel(settings.periodLeadDays)} · 09:00`}
@@ -393,7 +394,7 @@ export default function NotificationsScreen() {
       {settings.periodReminder && (
         <SettingsRow
           testID="notifications-period-lead"
-          icon={<Clock size={15} color={theme.colors.textSecondary} />}
+          icon={<Clock size={19} color={theme.colors.textSecondary} />}
           title="Lead time"
           subtitle={leadLabel(settings.periodLeadDays)}
           onPress={chooseLeadDays}
@@ -402,7 +403,7 @@ export default function NotificationsScreen() {
       )}
       <SettingsRow
         testID="notifications-late"
-        icon={<Clock size={15} color={theme.colors.warning} />}
+        icon={<Clock size={19} color={theme.colors.textSecondary} />}
         tone="warning"
         title="Late-period check-in"
         subtitle="2 days after a missed prediction · 09:00"
@@ -415,7 +416,7 @@ export default function NotificationsScreen() {
       />
       <SettingsRow
         testID="notifications-fertile"
-        icon={<Sparkles size={15} color={theme.colors.teal} />}
+        icon={<Sparkles size={19} color={theme.colors.textSecondary} />}
         tone="teal"
         title="Fertile-window alert"
         subtitle="Day before the estimated window · 09:00"
@@ -429,7 +430,7 @@ export default function NotificationsScreen() {
       <SettingsRow
         last
         testID="notifications-phase"
-        icon={<Moon size={15} color={theme.colors.success} />}
+        icon={<Moon size={19} color={theme.colors.textSecondary} />}
         tone="success"
         title="Phase-change tips"
         subtitle="First day of each phase · 08:00"
@@ -444,10 +445,10 @@ export default function NotificationsScreen() {
   );
 
   const renderRoutineReminders = () => (
-    <Card style={styles.sectionCard} padding={14}>
+    <Card style={styles.sectionCard} padding={16}>
       <SettingsRow
         testID="notifications-logging"
-        icon={<RefreshCw size={15} color={theme.colors.primary} />}
+        icon={<RefreshCw size={19} color={theme.colors.textSecondary} />}
         tone="primary"
         title="Logging reminder"
         subtitle={`${cadenceLabel(settings.loggingCadence)} at ${settings.loggingTime}`}
@@ -462,7 +463,7 @@ export default function NotificationsScreen() {
         <>
           <SettingsRow
             testID="notifications-logging-cadence"
-            icon={<Clock size={15} color={theme.colors.textSecondary} />}
+            icon={<Clock size={19} color={theme.colors.textSecondary} />}
             title="Cadence"
             subtitle={cadenceLabel(settings.loggingCadence)}
             onPress={chooseCadence}
@@ -470,7 +471,7 @@ export default function NotificationsScreen() {
           />
           <SettingsRow
             testID="notifications-logging-time"
-            icon={<Clock size={15} color={theme.colors.textSecondary} />}
+            icon={<Clock size={19} color={theme.colors.textSecondary} />}
             title="Time"
             subtitle={`${settings.loggingTime} (device time)`}
             onPress={chooseLoggingTime}
@@ -480,7 +481,7 @@ export default function NotificationsScreen() {
       )}
       <SettingsRow
         testID="notifications-backup"
-        icon={<Shield size={15} color={theme.colors.success} />}
+        icon={<Shield size={19} color={theme.colors.textSecondary} />}
         tone="success"
         title="Backup reminder"
         subtitle="Monthly if no recent backup · 10:00"
@@ -494,7 +495,7 @@ export default function NotificationsScreen() {
       <SettingsRow
         last
         testID="notifications-weekly"
-        icon={<Sparkles size={15} color={theme.colors.teal} />}
+        icon={<Sparkles size={19} color={theme.colors.textSecondary} />}
         tone="teal"
         title="Weekly summary"
         subtitle="Sunday at 18:00"
@@ -515,30 +516,25 @@ export default function NotificationsScreen() {
   );
 
   const renderPrivacyNote = () => (
-    <Card style={styles.privacyNote} padding={14}>
-      <IconTile size={30} tone="success">
-        <Shield size={15} color={theme.colors.success} />
-      </IconTile>
-      <View style={styles.privacyCopy}>
-        <Text style={[typography.rowTitle, { color: theme.colors.successText }]}>
-          Private by design
-        </Text>
-        <Text style={[typography.caption, styles.privacyText, { color: theme.colors.textSecondary }]}>
-          Predictions are wellness estimates, not medical advice or contraception. Private
-          calendar entries are never included in notifications.
-        </Text>
+    <View style={styles.privacyNote}>
+      <View style={{ marginTop: 2 }}>
+        <Shield size={16} color={theme.colors.primary} />
       </View>
-    </Card>
+      <Text style={[styles.privacyText, { color: theme.colors.textSecondary }]}>
+        Predictions are wellness estimates, not medical advice or contraception. Private calendar
+        entries are never included in notifications.
+      </Text>
+    </View>
   );
 
   const renderPermissionWarning = () => (
     <Card
       testID="notifications-permission-warning"
       style={[styles.sectionCard, styles.warningCard]}
-      padding={14}>
+      padding={16}>
       <View style={styles.noticeRow}>
         <IconTile size={30} tone="warning">
-          <AlertTriangle size={15} color={theme.colors.warning} />
+          <AlertTriangle size={19} color={theme.colors.textSecondary} />
         </IconTile>
         <View style={styles.noticeCopy}>
           <Text style={[typography.rowTitle, { color: theme.colors.text }]}>
@@ -575,7 +571,7 @@ export default function NotificationsScreen() {
               <ChevronLeft size={22} color={theme.colors.text} />
             </TouchableOpacity>
             <View style={styles.headerCopy}>
-              <Text style={[typography.pageTitle, { color: theme.colors.text }]}>
+              <Text style={[styles.pageTitle, { color: theme.colors.text }]}>
                 Notifications
               </Text>
               <Text
@@ -586,9 +582,6 @@ export default function NotificationsScreen() {
                 ]}>
                 Reminders, privacy and tone
               </Text>
-            </View>
-            <View style={[styles.headerIcon, { backgroundColor: theme.colors.primarySoft }]}>
-              <Bell size={21} color={theme.colors.primary} />
             </View>
           </View>
 
@@ -601,7 +594,7 @@ export default function NotificationsScreen() {
                 tone="tint">
                 <View style={styles.noticeRow}>
                   <IconTile size={30} tone="warning">
-                    <Info size={15} color={theme.colors.warning} />
+                    <Info size={19} color={theme.colors.textSecondary} />
                   </IconTile>
                   <View style={styles.noticeCopy}>
                     <Text style={[typography.rowTitle, { color: theme.colors.text }]}>
@@ -625,7 +618,7 @@ export default function NotificationsScreen() {
             </>
           ) : loading ? (
             <View style={styles.loading}>
-              <ActivityIndicator color={theme.colors.primary} />
+              <ActivityIndicator color={theme.colors.textSecondary} />
             </View>
           ) : !settings.configured ? (
             <>
@@ -668,11 +661,11 @@ export default function NotificationsScreen() {
             </>
           ) : (
             <>
-              <Card style={styles.sectionCard} padding={14}>
+              <Card style={styles.sectionCard} padding={16}>
                 <SettingsRow
                   last
                   testID="notifications-master"
-                  icon={<Bell size={15} color={theme.colors.primary} />}
+                  icon={<Bell size={19} color={theme.colors.textSecondary} />}
                   tone="primary"
                   title="Notifications"
                   subtitle={
@@ -711,11 +704,11 @@ export default function NotificationsScreen() {
               {renderRoutineReminders()}
 
               <SectionHeader title="TEST" dotColor={theme.colors.warning} />
-              <Card style={styles.sectionCard} padding={14}>
+              <Card style={styles.sectionCard} padding={16}>
                 <SettingsRow
                   last
                   testID="notifications-test"
-                  icon={<Send size={15} color={theme.colors.warning} />}
+                  icon={<Send size={19} color={theme.colors.textSecondary} />}
                   tone="warning"
                   title="Send test notification"
                   subtitle={
@@ -753,33 +746,32 @@ const createStyles = (theme: any) =>
     headerRow: {
       flexDirection: 'row',
       alignItems: 'center',
-      gap: spacing.sm,
-      paddingHorizontal: spacing.xxl,
+      gap: 2,
+      paddingHorizontal: 16,
       paddingTop: spacing.xxl,
-      paddingBottom: spacing.lg,
+      paddingBottom: spacing.md,
     },
     backButton: {
-      width: 44,
-      height: 44,
-      borderRadius: radii.sm,
+      width: 36,
+      height: 36,
+      borderRadius: 18,
       alignItems: 'center',
       justifyContent: 'center',
-      marginLeft: -spacing.xs,
-      backgroundColor: theme.colors.secondary,
+    },
+    pageTitle: {
+      fontFamily: 'Fraunces_500Medium',
+      fontSize: 31,
+      lineHeight: 36,
+      letterSpacing: -0.8,
+      fontWeight: '500',
     },
     headerCopy: {
       flex: 1,
       minWidth: 0,
+      marginLeft: 2,
     },
     headerSubtitle: {
-      marginTop: 2,
-    },
-    headerIcon: {
-      width: 38,
-      height: 38,
-      borderRadius: radii.button,
-      alignItems: 'center',
-      justifyContent: 'center',
+      marginTop: 1,
     },
     sectionCard: {
       marginHorizontal: spacing.xxl,
@@ -806,8 +798,9 @@ const createStyles = (theme: any) =>
     previewApp: {
       ...typography.caption,
       fontSize: 10,
-      fontWeight: '800',
-      letterSpacing: 0.8,
+      fontFamily: 'DMSans_600SemiBold',
+      fontWeight: '600',
+      letterSpacing: 1.2,
       color: theme.colors.textSecondary,
       flex: 1,
     },
@@ -818,6 +811,8 @@ const createStyles = (theme: any) =>
     },
     previewTitle: {
       ...typography.rowTitle,
+      fontFamily: 'DMSans_600SemiBold',
+      fontWeight: '600',
       marginTop: spacing.sm,
       color: theme.colors.text,
     },
@@ -859,18 +854,16 @@ const createStyles = (theme: any) =>
     privacyNote: {
       flexDirection: 'row',
       alignItems: 'flex-start',
-      gap: spacing.md,
-      marginHorizontal: spacing.xxl,
+      gap: 9,
+      marginHorizontal: 24,
       marginTop: spacing.xxl,
-      backgroundColor: theme.colors.successSoft,
-      borderColor: theme.colors.successSoft,
-    },
-    privacyCopy: {
-      flex: 1,
+      marginBottom: spacing.md,
     },
     privacyText: {
-      marginTop: 2,
-      lineHeight: 16,
+      flex: 1,
+      fontFamily: 'Fraunces_500Medium_Italic',
+      fontSize: 11.5,
+      lineHeight: 17,
     },
     loading: {
       paddingTop: spacing.huge,

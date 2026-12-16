@@ -199,8 +199,8 @@ export default function PrivateCalendar() {
           month: 'long',
           day: 'numeric',
         })}${logged ? ', activity logged' : ''}`}>
-        <View style={[styles.dayInner, isToday && styles.todayCell]}>
-          <Text style={[styles.dayText, isToday && styles.todayText]}>{day}</Text>
+        <View style={[styles.dayInner, logged && styles.loggedDay, isToday && styles.todayCell]}>
+          <Text style={[styles.dayText, logged && styles.loggedText, isToday && styles.todayText]}>{day}</Text>
           {logged && (
             <View testID={`private-day-logged-${dayKey}`} style={styles.loggedDot} />
           )}
@@ -561,6 +561,7 @@ export default function PrivateCalendar() {
               </Text>
             </View>
             <Switch
+              {...({ activeThumbColor: theme.colors.white } as any)}
               testID="private-backup-switch"
               accessibilityLabel="Include private calendar in backups"
               value={backupEnabled}
@@ -632,6 +633,7 @@ export default function PrivateCalendar() {
                     </Text>
                   </View>
                   <Switch
+              {...({ activeThumbColor: theme.colors.white } as any)}
                     testID="private-day-activity"
                     accessibilityLabel="Activity logged"
                     value={activity}
@@ -836,15 +838,19 @@ const createStyles = (theme: any) =>
       flexDirection: 'row',
       justifyContent: 'space-between',
       alignItems: 'center',
-      paddingHorizontal: 20,
-      paddingTop: 20,
-      paddingBottom: 12,
+      paddingHorizontal: 22,
+      paddingTop: 22,
+      paddingBottom: 4,
     },
     headerText: {
       flex: 1,
     },
     title: {
-      ...typography.pageTitle,
+      fontFamily: 'Fraunces_500Medium',
+      fontSize: 31,
+      lineHeight: 35,
+      letterSpacing: -0.8,
+      fontWeight: '500',
       color: theme.colors.text,
     },
     subtitle: {
@@ -857,20 +863,22 @@ const createStyles = (theme: any) =>
       alignItems: 'center',
     },
     iconButton: {
-      width: 44,
-      height: 44,
-      borderRadius: radii.sm,
-      backgroundColor: theme.colors.secondary,
+      width: 34,
+      height: 34,
+      borderRadius: 17,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      backgroundColor: 'transparent',
       alignItems: 'center',
       justifyContent: 'center',
-      marginLeft: 6,
+      marginLeft: 8,
     },
     calendarCard: {
       backgroundColor: theme.colors.surface,
       marginHorizontal: 20,
-      marginTop: 6,
+      marginTop: 12,
       padding: 14,
-      borderRadius: radii.hero,
+      borderRadius: 24,
       borderWidth: 1,
       borderColor: theme.colors.border,
       ...cardShadow(theme),
@@ -882,15 +890,17 @@ const createStyles = (theme: any) =>
       marginBottom: 10,
     },
     monthButton: {
-      width: 44,
-      height: 44,
-      borderRadius: radii.sm,
-      backgroundColor: theme.colors.secondary,
+      width: 36,
+      height: 36,
+      borderRadius: 18,
       alignItems: 'center',
       justifyContent: 'center',
     },
     monthLabel: {
-      ...typography.cardTitle,
+      fontFamily: 'Fraunces_500Medium',
+      fontSize: 19,
+      lineHeight: 24,
+      fontWeight: '500',
       flexShrink: 1,
       textAlign: 'center',
       color: theme.colors.text,
@@ -902,10 +912,11 @@ const createStyles = (theme: any) =>
     weekday: {
       width: '14.2857%',
       textAlign: 'center',
+      fontFamily: 'DMSans_600SemiBold',
       fontSize: 9,
-      fontWeight: '800',
-      letterSpacing: 0.6,
-      color: theme.colors.textSecondary,
+      fontWeight: '600',
+      letterSpacing: 1.1,
+      color: theme.colors.textTertiary,
     },
     daysGrid: {
       flexDirection: 'row',
@@ -913,37 +924,47 @@ const createStyles = (theme: any) =>
     },
     dayCell: {
       width: '14.2857%',
-      height: 44,
+      height: 39,
       alignItems: 'center',
       justifyContent: 'center',
     },
     dayInner: {
       width: 34,
       height: 34,
-      borderRadius: radii.day,
+      borderRadius: 17,
       alignItems: 'center',
       justifyContent: 'center',
       position: 'relative',
     },
+    loggedDay: {
+      backgroundColor: theme.colors.primarySoft,
+    },
     todayCell: {
-      borderWidth: 2,
+      borderWidth: 1.6,
       borderColor: theme.colors.today,
     },
     dayText: {
+      fontFamily: 'DMSans_500Medium',
       fontSize: 13,
-      fontWeight: '600',
+      fontWeight: '500',
       color: theme.colors.text,
+    },
+    loggedText: {
+      fontFamily: 'DMSans_600SemiBold',
+      fontWeight: '600',
+      color: theme.colors.primaryText,
     },
     todayText: {
       color: theme.colors.today,
-      fontWeight: '800',
+      fontFamily: 'DMSans_500Medium',
+      fontWeight: '500',
     },
     loggedDot: {
       position: 'absolute',
-      bottom: 3,
-      width: 5,
-      height: 5,
-      borderRadius: 2.5,
+      bottom: 2,
+      width: 3.5,
+      height: 3.5,
+      borderRadius: 2,
       backgroundColor: theme.colors.primary,
     },
     calendarLoading: {
@@ -954,45 +975,50 @@ const createStyles = (theme: any) =>
     summaryCard: {
       flexDirection: 'row',
       alignItems: 'center',
-      backgroundColor: theme.colors.surface,
-      marginHorizontal: 20,
+      backgroundColor: 'transparent',
+      marginHorizontal: 24,
       marginTop: 12,
-      paddingVertical: 16,
-      borderRadius: radii.card,
-      borderWidth: 1,
+      paddingVertical: 4,
+      borderTopWidth: 1,
+      borderBottomWidth: 1,
       borderColor: theme.colors.border,
-      ...cardShadow(theme),
     },
     summaryItem: {
       flex: 1,
-      alignItems: 'center',
+      alignItems: 'flex-start',
+      paddingVertical: 9,
     },
     summaryValue: {
-      ...typography.statValue,
-      color: theme.colors.primary,
+      fontFamily: 'Fraunces_500Medium',
+      fontSize: 22,
+      lineHeight: 26,
+      fontWeight: '500',
+      color: theme.colors.text,
     },
     summaryDate: {
-      fontSize: 14,
-      fontWeight: '700',
+      fontFamily: 'Fraunces_500Medium',
+      fontSize: 20,
+      lineHeight: 24,
+      fontWeight: '500',
       color: theme.colors.text,
-      marginTop: 3,
     },
     summaryLabel: {
       ...typography.caption,
-      color: theme.colors.textSecondary,
+      fontSize: 10,
+      color: theme.colors.textTertiary,
       marginTop: 2,
     },
     summaryDivider: {
       width: 1,
-      height: 36,
+      height: 34,
       backgroundColor: theme.colors.border,
     },
     settingsCard: {
       backgroundColor: theme.colors.surface,
       marginHorizontal: 20,
       paddingHorizontal: 16,
-      paddingTop: 16,
-      borderRadius: 16,
+      paddingTop: 4,
+      borderRadius: 20,
       borderWidth: 1,
       borderColor: theme.colors.border,
       ...cardShadow(theme),
@@ -1040,24 +1066,27 @@ const createStyles = (theme: any) =>
     },
     footnote: {
       ...typography.caption,
-      lineHeight: 16,
-      color: theme.colors.textSecondary,
+      fontSize: 10,
+      lineHeight: 15,
+      color: theme.colors.textTertiary,
       textAlign: 'center',
       marginHorizontal: 24,
       marginTop: 16,
     },
     modalCard: {
-      backgroundColor: theme.colors.surface,
+      backgroundColor: 'transparent',
       marginHorizontal: 20,
-      marginVertical: 8,
-      padding: 16,
-      borderRadius: radii.card,
-      borderWidth: 1,
-      borderColor: theme.colors.border,
-      ...cardShadow(theme),
+      paddingHorizontal: 2,
+      paddingVertical: 13,
+      borderBottomWidth: 1,
+      borderBottomColor: theme.colors.border,
     },
     modalCardTitle: {
-      ...typography.cardTitle,
+      fontFamily: 'Fraunces_500Medium',
+      fontSize: 18,
+      lineHeight: 23,
+      fontWeight: '500',
+      letterSpacing: -0.2,
       color: theme.colors.text,
       marginBottom: 8,
     },
@@ -1089,7 +1118,7 @@ const createStyles = (theme: any) =>
       borderColor: theme.colors.border,
     },
     chipSelected: {
-      backgroundColor: theme.colors.primary,
+      backgroundColor: theme.colors.primarySoft,
       borderColor: theme.colors.primary,
     },
     chipText: {
@@ -1097,10 +1126,12 @@ const createStyles = (theme: any) =>
       color: theme.colors.textSecondary,
     },
     chipTextSelected: {
-      color: theme.colors.white,
+      color: theme.colors.primaryText,
+      fontFamily: 'DMSans_600SemiBold',
       fontWeight: '600',
     },
     noteInput: {
+      outlineWidth: 0,
       minHeight: 100,
       backgroundColor: theme.colors.surface,
       borderWidth: 1,
@@ -1117,12 +1148,15 @@ const createStyles = (theme: any) =>
       marginTop: 6,
     },
     deleteButton: {
-      minHeight: 44,
+      minHeight: 42,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
-      paddingVertical: 10,
-      marginBottom: 6,
+      paddingVertical: 9,
+      marginBottom: 8,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: theme.colors.dangerSoft,
     },
     deleteButtonText: {
       fontSize: 14,
@@ -1137,6 +1171,7 @@ const createStyles = (theme: any) =>
       marginBottom: 6,
     },
     input: {
+      outlineWidth: 0,
       backgroundColor: theme.colors.surface,
       borderWidth: 1,
       borderColor: theme.colors.border,

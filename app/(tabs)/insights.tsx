@@ -6,7 +6,7 @@ import {
   ScrollView,
   TouchableOpacity,
 } from 'react-native';
-import { Lightbulb, LineChart } from 'lucide-react-native';
+import { Lightbulb, LineChart, Flame, Zap, MessageCircle, Moon, Leaf, Utensils, Heart, Activity, Calendar } from 'lucide-react-native';
 import { useFocusEffect } from 'expo-router';
 import { emptyBleedingSummary, toPeriodRunContext } from '@/services/BleedingModel';
 import { DataService } from '@/services/DataService';
@@ -48,6 +48,39 @@ type InsightStats = Awaited<ReturnType<typeof DataService.getInsights>>;
 
 const sentenceCase = (value: string): string =>
   value.length === 0 ? value : value.charAt(0).toUpperCase() + value.slice(1).toLowerCase();
+
+function FocusGlyph({ phase, color }: { phase: CyclePhase | null; color: string }) {
+  const props = { size: 16, color, strokeWidth: 1.7 };
+  if (phase === 'menstrual') return <Flame {...props} />;
+  if (phase === 'follicular') return <Zap {...props} />;
+  if (phase === 'ovulation') return <MessageCircle {...props} />;
+  if (phase === 'luteal') return <Moon {...props} />;
+  return <Leaf {...props} />;
+}
+
+function TipGlyph({ label, color }: { label: string; color: string }) {
+  const props = { size: 15, color, strokeWidth: 1.7 };
+  const key = label.toLowerCase();
+  if (key.includes('cramp')) return <Activity {...props} />;
+  if (key.includes('mood')) return <Heart {...props} />;
+  if (key.includes('sleep') || key.includes('tired')) return <Moon {...props} />;
+  return <Leaf {...props} />;
+}
+
+function PatternGlyph({ id, color }: { id: string; color: string }) {
+  const props = { size: 16, color, strokeWidth: 1.7 };
+  if (id.startsWith('mood')) return <Heart {...props} />;
+  if (id.startsWith('cycle')) return <Calendar {...props} />;
+  return <Activity {...props} />;
+}
+
+function PhaseTipGlyph({ category, color }: { category: string; color: string }) {
+  const props = { size: 15, color, strokeWidth: 1.7 };
+  if (category === 'nutrition') return <Utensils {...props} />;
+  if (category === 'movement') return <Activity {...props} />;
+  if (category === 'wellness') return <Flame {...props} />;
+  return <Moon {...props} />;
+}
 
 const EMPTY_STATS: InsightStats = {
   periodLength: emptyBleedingSummary(),
@@ -136,7 +169,7 @@ export default function InsightsTab() {
   const phaseColors: { [phase in CyclePhase]: string } = {
     menstrual: theme.colors.primary,
     follicular: theme.colors.success,
-    ovulation: OVULATION_COLOR,
+    ovulation: theme.colors.teal,
     luteal: theme.colors.warning,
   };
 
@@ -263,7 +296,9 @@ export default function InsightsTab() {
             </Text>
 
             <View testID="insights-today-focus" style={styles.focusRow}>
-              <Text style={styles.focusEmoji}>{todayFocus.emoji}</Text>
+              <View style={styles.focusIcon}>
+                <FocusGlyph phase={currentStatus.phase} color={theme.colors.primary} />
+              </View>
               <View style={styles.focusCopy}>
                 <Text style={styles.focusLabel}>TODAY'S FOCUS</Text>
                 <Text style={styles.focusTitle}>{todayFocus.title}</Text>
@@ -281,7 +316,9 @@ export default function InsightsTab() {
                     key={`${tip.label}-${tip.text}`}
                     testID={`insights-today-tip-${tip.label.toLowerCase().replace(/\s+/g, '-')}`}
                     style={styles.todayTipRow}>
-                    <Text style={styles.todayTipEmoji}>{tip.icon}</Text>
+                    <View style={styles.todayTipIcon}>
+                      <TipGlyph label={tip.label} color={theme.colors.teal} />
+                    </View>
                     <View style={styles.todayTipCopy}>
                       <Text style={styles.todayTipLabel}>{tip.label}</Text>
                       <Text style={styles.todayTipText}>{tip.text}</Text>
@@ -313,7 +350,9 @@ export default function InsightsTab() {
                       key={`${tip.label}-${tip.text}`}
                       testID={`insights-today-tip-${tip.label.toLowerCase().replace(/\s+/g, '-')}`}
                       style={styles.todayTipRow}>
-                      <Text style={styles.todayTipEmoji}>{tip.icon}</Text>
+                      <View style={styles.todayTipIcon}>
+                        <TipGlyph label={tip.label} color={theme.colors.teal} />
+                      </View>
                       <View style={styles.todayTipCopy}>
                         <Text style={styles.todayTipLabel}>{tip.label}</Text>
                         <Text style={styles.todayTipText}>{tip.text}</Text>
@@ -398,7 +437,7 @@ export default function InsightsTab() {
                 padding={14}>
                 <View style={styles.patternTop}>
                   <View style={styles.patternIcon}>
-                    <Text style={styles.patternEmoji}>{pattern.icon}</Text>
+                    <PatternGlyph id={pattern.id} color={theme.colors.textSecondary} />
                   </View>
                   <View style={styles.patternCopy}>
                     <Text style={styles.patternTitle}>{pattern.title}</Text>
@@ -495,7 +534,7 @@ export default function InsightsTab() {
                 <TouchableOpacity
                   key={phase}
                   testID={`insights-phase-tab-${phase}`}
-                  style={[styles.phaseTab, isSelected && { backgroundColor: theme.colors.surface, borderColor: phaseColors[phase] }]}
+                  style={[styles.phaseTab, isSelected && { backgroundColor: theme.colors.primarySoft, borderColor: phaseColors[phase] }]}
                   onPress={() => setSelectedPhase(phase)}
                   accessibilityRole="tab"
                   accessibilityLabel={`${PHASE_LABELS[phase]}${isCurrent ? ', current phase' : ''}`}
@@ -503,7 +542,7 @@ export default function InsightsTab() {
                   <Text
                     style={[
                       styles.phaseTabText,
-                      isSelected && { color: theme.colors.text, fontWeight: '800' },
+                      isSelected && { color: theme.colors.text, fontFamily: 'DMSans_600SemiBold', fontWeight: '600' },
                     ]}>
                     {PHASE_LABELS[phase]}
                   </Text>
@@ -553,7 +592,9 @@ export default function InsightsTab() {
                     key={tip.category}
                     testID={`insights-phase-tip-${tip.category}`}
                     style={styles.tipItem}>
-                    <Text style={styles.tipEmoji}>{tip.iconEmoji}</Text>
+                    <View style={styles.tipIcon}>
+                      <PhaseTipGlyph category={tip.category} color={theme.colors.primary} />
+                    </View>
                     <View style={styles.tipCopy}>
                       <Text style={styles.tipCategory}>{tip.categoryLabel}</Text>
                       <Text style={styles.tipTitle}>{tip.title}</Text>
@@ -614,21 +655,23 @@ const createStyles = (theme: any) =>
     },
     todayKicker: {
       ...typography.micro,
-      color: theme.colors.textSecondary,
+      color: theme.colors.textTertiary,
     },
     todayLoggedSource: {
-      fontSize: 10,
+      fontFamily: 'DMSans_600SemiBold',
+      fontSize: 9,
       lineHeight: 13,
-      fontWeight: '800',
-      letterSpacing: 0.2,
-      color: theme.colors.primaryText,
+      fontWeight: '600',
+      letterSpacing: 1.2,
+      color: theme.colors.textTertiary,
     },
     todayDateText: {
-      fontSize: 9,
-      lineHeight: 12,
-      fontWeight: '800',
-      letterSpacing: 0.6,
-      color: theme.colors.textSecondary,
+      fontFamily: 'DMSans_400Regular',
+      fontSize: 10,
+      lineHeight: 13,
+      fontWeight: '400',
+      letterSpacing: 0,
+      color: theme.colors.textTertiary,
     },
     phaseNoteRow: {
       flexDirection: 'row',
@@ -645,57 +688,66 @@ const createStyles = (theme: any) =>
     },
     phaseNoteText: {
       flex: 1,
-      fontSize: 11,
+      fontFamily: 'DMSans_400Regular',
+      fontSize: 10,
       lineHeight: 15,
-      color: theme.colors.textSecondary,
+      color: theme.colors.textTertiary,
     },
     todayActions: {
       gap: spacing.xs,
       marginTop: spacing.base,
     },
     todayPill: {
-      backgroundColor: theme.isDark ? '#2a1a20' : theme.colors.white,
-      borderWidth: 1,
-      borderColor: theme.isDark ? '#4a2836' : '#f3cddd',
-      borderRadius: 999,
-      paddingHorizontal: 8,
-      paddingVertical: 4,
+      backgroundColor: 'transparent',
+      borderWidth: 0,
+      paddingHorizontal: 0,
+      paddingVertical: 0,
     },
     todayPillText: {
+      fontFamily: 'DMSans_600SemiBold',
       fontSize: 9,
-      fontWeight: '800',
-      letterSpacing: 0.4,
+      fontWeight: '600',
+      letterSpacing: 1,
       color: theme.colors.primaryText,
     },
     todayTitle: {
       ...typography.todayTitle,
       color: theme.colors.text,
-      marginTop: 9,
-      marginBottom: 7,
+      marginTop: 10,
+      marginBottom: 6,
     },
     todaySummary: {
-      ...typography.body,
+      fontFamily: 'DMSans_400Regular',
+      fontSize: 12,
+      lineHeight: 18,
       color: theme.colors.textSecondary,
     },
     focusRow: {
       flexDirection: 'row',
-      gap: 9,
+      gap: 11,
       alignItems: 'flex-start',
-      backgroundColor: theme.isDark ? theme.colors.surfaceTint : theme.colors.white,
-      borderWidth: 1,
-      borderColor: theme.isDark ? theme.colors.border : theme.colors.primarySoft,
-      borderRadius: radii.button,
-      padding: 10,
-      marginTop: 11,
+      backgroundColor: 'transparent',
+      borderTopWidth: 1,
+      borderTopColor: theme.colors.border,
+      paddingTop: 11,
+      marginTop: 12,
+    },
+    focusIcon: {
+      width: 34,
+      height: 34,
+      borderRadius: 17,
+      backgroundColor: theme.colors.primarySoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginTop: 1,
     },
     todayTipsBlock: {
-      backgroundColor: theme.isDark ? theme.colors.tealSoft : '#f3fbf9',
-      borderWidth: 1,
-      borderColor: theme.isDark ? theme.colors.borderStrong : theme.colors.tealSoft,
-      borderRadius: radii.button,
-      padding: 10,
+      backgroundColor: 'transparent',
+      borderTopWidth: 1,
+      borderTopColor: theme.colors.border,
+      paddingTop: 10,
       marginTop: 11,
-      gap: 8,
+      gap: 9,
     },
     todayTipsLabel: {
       ...typography.micro,
@@ -706,112 +758,122 @@ const createStyles = (theme: any) =>
       gap: 9,
       alignItems: 'flex-start',
     },
-    todayTipEmoji: {
-      fontSize: 18,
-      lineHeight: 21,
+    todayTipIcon: {
+      width: 28,
+      height: 28,
+      borderRadius: 14,
+      backgroundColor: theme.colors.tealSoft,
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginTop: 1,
     },
     todayTipCopy: {
       flex: 1,
     },
     todayTipLabel: {
-      fontSize: 9,
-      fontWeight: '800',
-      letterSpacing: 0.4,
+      fontFamily: 'DMSans_600SemiBold',
+      fontSize: 8.5,
+      fontWeight: '600',
+      letterSpacing: 1.1,
       color: theme.colors.tealText,
     },
     todayTipText: {
-      ...typography.caption,
-      lineHeight: 17,
-      color: theme.colors.text,
-      marginTop: 1,
-    },
-    focusEmoji: {
-      fontSize: 19,
-      lineHeight: 22,
+      fontFamily: 'DMSans_400Regular',
+      fontSize: 10.5,
+      lineHeight: 15,
+      color: theme.colors.textSecondary,
+      marginTop: 2,
     },
     focusCopy: {
       flex: 1,
     },
     focusLabel: {
       ...typography.micro,
-      color: theme.colors.primaryText,
+      fontSize: 8.5,
+      color: theme.colors.textTertiary,
     },
     focusTitle: {
-      ...typography.rowTitle,
+      fontFamily: 'DMSans_600SemiBold',
+      fontSize: 12,
+      fontWeight: '600',
       color: theme.colors.text,
-      marginTop: 1,
+      marginTop: 2,
     },
     focusDesc: {
-      ...typography.caption,
-      lineHeight: 17,
+      fontFamily: 'DMSans_400Regular',
+      fontSize: 11,
+      lineHeight: 16,
       color: theme.colors.textSecondary,
       marginTop: 2,
     },
     patternsList: {
-      gap: 9,
+      gap: 8,
       marginHorizontal: 20,
     },
     patternCard: {
-      marginBottom: 8,
+      marginBottom: 2,
     },
     patternTop: {
       flexDirection: 'row',
-      alignItems: 'center',
+      alignItems: 'flex-start',
       gap: 9,
     },
     patternIcon: {
-      width: 34,
-      height: 34,
-      borderRadius: 10,
-      backgroundColor: theme.colors.secondary,
+      width: 28,
+      height: 28,
+      borderRadius: 14,
+      backgroundColor: theme.colors.cardDeep,
       alignItems: 'center',
       justifyContent: 'center',
-    },
-    patternEmoji: {
-      fontSize: 17,
+      marginTop: 1,
     },
     patternCopy: {
       flex: 1,
     },
     patternTitle: {
-      fontSize: 14,
-      fontWeight: '800',
-      lineHeight: 18,
-      letterSpacing: -0.1,
+      fontFamily: 'Fraunces_500Medium',
+      fontSize: 16.5,
+      fontWeight: '500',
+      lineHeight: 20,
+      letterSpacing: -0.2,
       color: theme.colors.text,
     },
     patternBody: {
-      ...typography.body,
+      fontFamily: 'DMSans_400Regular',
+      fontSize: 11.5,
+      lineHeight: 17,
       color: theme.colors.textSecondary,
-      marginTop: 10,
+      marginTop: 7,
     },
     samplePill: {
-      marginTop: 6,
+      marginTop: 7,
     },
     patternStat: {
       alignItems: 'flex-end',
       paddingLeft: 4,
     },
     patternStatValue: {
-      fontSize: 18,
-      fontWeight: '800',
-      lineHeight: 21,
+      fontFamily: 'Fraunces_500Medium',
+      fontSize: 23,
+      fontWeight: '500',
+      lineHeight: 25,
       letterSpacing: -0.4,
       color: theme.colors.text,
     },
     patternStatLabel: {
+      fontFamily: 'DMSans_400Regular',
       fontSize: 9,
-      color: theme.colors.textSecondary,
+      color: theme.colors.textTertiary,
       marginTop: 1,
     },
     miniPhaseBar: {
       flexDirection: 'row',
       height: 6,
-      gap: 1.5,
+      gap: 2,
       borderRadius: 999,
       overflow: 'hidden',
-      backgroundColor: theme.colors.secondary,
-      marginTop: 10,
+      backgroundColor: theme.colors.cardDeep,
+      marginTop: 9,
     },
     miniPhaseLegend: {
       flexDirection: 'row',
@@ -819,8 +881,9 @@ const createStyles = (theme: any) =>
       marginTop: 4,
     },
     miniPhaseLegendText: {
-      fontSize: 10,
-      color: theme.colors.textSecondary,
+      fontFamily: 'DMSans_400Regular',
+      fontSize: 9,
+      color: theme.colors.textTertiary,
     },
     compareBars: {
       marginTop: 9,
@@ -833,14 +896,15 @@ const createStyles = (theme: any) =>
     },
     compareLabel: {
       width: 70,
-      fontSize: 11,
-      color: theme.colors.textSecondary,
+      fontFamily: 'DMSans_400Regular',
+      fontSize: 9.5,
+      color: theme.colors.textTertiary,
     },
     compareTrack: {
       flex: 1,
-      height: 6,
+      height: 5,
       borderRadius: 999,
-      backgroundColor: theme.colors.secondary,
+      backgroundColor: theme.colors.cardDeep,
       overflow: 'hidden',
     },
     compareFill: {
@@ -848,19 +912,20 @@ const createStyles = (theme: any) =>
       borderRadius: 999,
     },
     compareValue: {
-      width: 24,
+      width: 26,
       textAlign: 'right',
-      fontSize: 11,
-      fontWeight: '700',
-      color: theme.colors.text,
+      fontFamily: 'Fraunces_500Medium',
+      fontSize: 12,
+      fontWeight: '500',
+      color: theme.colors.textSecondary,
     },
     rangeStrip: {
       marginTop: 10,
     },
     rangeTrack: {
-      height: 6,
+      height: 5,
       borderRadius: 999,
-      backgroundColor: theme.colors.secondary,
+      backgroundColor: theme.colors.cardDeep,
       position: 'relative',
     },
     rangeFill: {
@@ -870,7 +935,7 @@ const createStyles = (theme: any) =>
       top: 0,
       bottom: 0,
       borderRadius: 999,
-      backgroundColor: theme.isDark ? '#5a2437' : '#f8bbd0',
+      backgroundColor: theme.colors.primaryWeak,
     },
     rangeDot: {
       position: 'absolute',
@@ -890,12 +955,13 @@ const createStyles = (theme: any) =>
       marginTop: 4,
     },
     rangeLabel: {
+      fontFamily: 'DMSans_400Regular',
       fontSize: 9,
-      color: theme.colors.textSecondary,
+      color: theme.colors.textTertiary,
     },
     patternTip: {
-      flexDirection: 'column',
-      gap: 6,
+      flexDirection: 'row',
+      gap: 7,
       alignItems: 'flex-start',
       borderTopWidth: 1,
       borderTopColor: theme.colors.border,
@@ -903,16 +969,19 @@ const createStyles = (theme: any) =>
       paddingTop: 8,
     },
     patternTipLabel: {
-      fontSize: 9,
-      fontWeight: '800',
-      letterSpacing: 0.4,
+      fontFamily: 'DMSans_600SemiBold',
+      fontSize: 8.5,
+      fontWeight: '600',
+      letterSpacing: 1,
       color: theme.colors.primaryText,
+      paddingTop: 1,
     },
     patternTipText: {
       flex: 1,
-      fontSize: 11,
-      lineHeight: 16,
-      color: theme.colors.text,
+      fontFamily: 'DMSans_400Regular',
+      fontSize: 10.5,
+      lineHeight: 15,
+      color: theme.colors.textSecondary,
     },
     patternsEmptyWrap: {
       marginHorizontal: 20,
@@ -926,35 +995,38 @@ const createStyles = (theme: any) =>
       gap: spacing.sm,
     },
     patternContextIcon: {
-      width: 30,
-      height: 30,
+      width: 32,
+      height: 32,
       flexShrink: 0,
-      borderRadius: 9,
+      borderRadius: 16,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: theme.colors.secondary,
+      backgroundColor: theme.colors.cardDeep,
     },
     patternContextCopy: {
       flex: 1,
     },
     patternContextEyebrow: {
-      fontSize: 8,
-      lineHeight: 10,
-      fontWeight: '800',
-      letterSpacing: 0.8,
-      color: theme.colors.textSecondary,
+      fontFamily: 'DMSans_600SemiBold',
+      fontSize: 8.5,
+      lineHeight: 11,
+      fontWeight: '600',
+      letterSpacing: 1.2,
+      color: theme.colors.textTertiary,
     },
     patternContextTitle: {
-      fontSize: 14,
-      lineHeight: 18,
-      fontWeight: '800',
-      letterSpacing: -0.2,
+      fontFamily: 'Fraunces_500Medium',
+      fontSize: 18,
+      lineHeight: 22,
+      fontWeight: '500',
+      letterSpacing: -0.3,
       color: theme.colors.text,
       marginTop: 3,
     },
     patternContextBody: {
-      fontSize: 12,
-      lineHeight: 17,
+      fontFamily: 'DMSans_400Regular',
+      fontSize: 11,
+      lineHeight: 16,
       color: theme.colors.textSecondary,
       marginTop: spacing.xs,
     },
@@ -973,16 +1045,18 @@ const createStyles = (theme: any) =>
       borderBottomColor: theme.colors.border,
     },
     requirementLabel: {
-      ...typography.caption,
-      fontWeight: '700',
+      fontFamily: 'DMSans_600SemiBold',
+      fontSize: 10.5,
+      fontWeight: '600',
       color: theme.colors.text,
     },
     requirementDetail: {
-      ...typography.caption,
-      color: theme.colors.textSecondary,
+      fontFamily: 'DMSans_400Regular',
+      fontSize: 10,
+      color: theme.colors.textTertiary,
       flex: 1,
       textAlign: 'right',
-      lineHeight: 16,
+      lineHeight: 15,
     },
     patternContextLinks: {
       flexDirection: 'row',
@@ -996,7 +1070,9 @@ const createStyles = (theme: any) =>
       justifyContent: 'center',
     },
     patternContextLinkText: {
-      fontWeight: '700',
+      fontFamily: 'DMSans_600SemiBold',
+      fontWeight: '600',
+      fontSize: 11,
     },
     phaseGuideCard: {
       marginHorizontal: 20,
@@ -1006,7 +1082,7 @@ const createStyles = (theme: any) =>
       flexDirection: 'row',
       flexWrap: 'wrap',
       gap: 6,
-      marginBottom: 14,
+      marginBottom: 12,
     },
     phaseTab: {
       flex: 1,
@@ -1016,17 +1092,18 @@ const createStyles = (theme: any) =>
       borderColor: theme.colors.border,
       paddingVertical: 8,
       paddingHorizontal: 2,
-      borderRadius: 8,
+      borderRadius: 999,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: theme.colors.secondary,
+      backgroundColor: 'transparent',
     },
     phaseTabSelected: {
       backgroundColor: theme.colors.primary,
     },
     phaseTabText: {
-      fontSize: 11,
-      fontWeight: '600',
+      fontFamily: 'DMSans_500Medium',
+      fontSize: 10.5,
+      fontWeight: '500',
       color: theme.colors.textSecondary,
     },
     phaseTabTextSelected: {
@@ -1043,10 +1120,10 @@ const createStyles = (theme: any) =>
       backgroundColor: theme.colors.white,
     },
     phaseNoData: {
-      fontSize: 12,
-      lineHeight: 17,
-      color: theme.colors.textSecondary,
-      fontStyle: 'italic',
+      fontFamily: 'Fraunces_500Medium_Italic',
+      fontSize: 11,
+      lineHeight: 16,
+      color: theme.colors.textTertiary,
       marginBottom: 12,
     },
     guidePhaseRow: {
@@ -1065,72 +1142,92 @@ const createStyles = (theme: any) =>
       marginBottom: spacing.sm,
     },
     guidePhaseTitle: {
-      fontSize: 16,
-      fontWeight: '800',
+      fontFamily: 'Fraunces_500Medium',
+      fontSize: 18,
+      lineHeight: 23,
+      fontWeight: '500',
+      letterSpacing: -0.3,
       color: theme.colors.text,
     },
     guideHormones: {
-      fontSize: 11,
-      color: theme.colors.textSecondary,
+      fontFamily: 'DMSans_400Regular',
+      fontSize: 10.5,
+      color: theme.colors.textTertiary,
       marginTop: 2,
     },
     guideDayRange: {
-      fontSize: 11,
-      color: theme.colors.textSecondary,
+      fontFamily: 'DMSans_400Regular',
+      fontSize: 10,
+      color: theme.colors.textTertiary,
     },
     guideTagline: {
-      fontSize: 13,
+      fontFamily: 'DMSans_600SemiBold',
+      fontSize: 12,
       fontWeight: '600',
-      color: theme.colors.primary,
-      marginTop: 2,
+      color: theme.colors.primaryText,
+      marginTop: 4,
     },
     guideSummary: {
-      ...typography.body,
-      color: theme.colors.text,
+      fontFamily: 'DMSans_400Regular',
+      fontSize: 11.5,
+      lineHeight: 17,
+      color: theme.colors.textSecondary,
       marginTop: 4,
       marginBottom: 2,
     },
     tipsList: {
-      gap: 8,
-      marginTop: 12,
+      marginTop: 10,
     },
     tipItem: {
       flexDirection: 'row',
       alignItems: 'flex-start',
       gap: 10,
-      padding: 11,
-      borderRadius: 11,
-      backgroundColor: theme.colors.secondary,
+      paddingVertical: 10,
+      borderTopWidth: 1,
+      borderTopColor: theme.colors.border,
     },
-    tipEmoji: {
-      fontSize: 19,
-      lineHeight: 22,
+    tipIcon: {
+      width: 28,
+      height: 28,
+      borderRadius: 14,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: theme.colors.surface,
     },
     tipCopy: {
       flex: 1,
     },
     tipCategory: {
-      fontSize: 9,
-      fontWeight: '800',
-      letterSpacing: 0.5,
-      color: theme.colors.primaryText,
+      fontFamily: 'DMSans_600SemiBold',
+      fontSize: 8.5,
+      fontWeight: '600',
+      letterSpacing: 1.1,
+      color: theme.colors.textTertiary,
     },
     tipTitle: {
-      ...typography.rowTitle,
+      fontFamily: 'DMSans_600SemiBold',
+      fontSize: 12,
+      fontWeight: '600',
       color: theme.colors.text,
       marginTop: 2,
     },
     tipDescription: {
-      ...typography.caption,
-      lineHeight: 17,
+      fontFamily: 'DMSans_400Regular',
+      fontSize: 10.5,
+      lineHeight: 15.5,
       color: theme.colors.textSecondary,
       marginTop: 2,
     },
     guideNote: {
-      fontSize: 11,
-      lineHeight: 16,
-      color: theme.colors.textSecondary,
-      fontStyle: 'italic',
-      marginTop: 12,
+      fontFamily: 'Fraunces_500Medium_Italic',
+      fontSize: 10.5,
+      lineHeight: 15,
+      color: theme.colors.textTertiary,
+      marginTop: 10,
+      paddingTop: 10,
+      borderTopWidth: 1,
+      borderTopColor: theme.colors.border,
     },
   });
