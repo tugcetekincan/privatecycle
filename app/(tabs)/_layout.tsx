@@ -1,6 +1,6 @@
 import { Tabs } from 'expo-router';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { Calendar, TrendingUp, Lightbulb, Settings } from 'lucide-react-native';
+import { Calendar, TrendingUp, Lightbulb, SlidersHorizontal } from 'lucide-react-native';
 import { useTheme } from '@/hooks/useTheme';
 
 export default function TabLayout() {
@@ -9,26 +9,31 @@ export default function TabLayout() {
   // is drawn over the app, so the fixed tab-bar height has to grow by the
   // bottom inset or the labels end up underneath it.
   const insets = useSafeAreaInsets();
-  
+
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: theme.colors.surface }} edges={['top']}>
       <Tabs
         screenOptions={{
           headerShown: false,
+          sceneStyle: { backgroundColor: theme.colors.background },
           tabBarStyle: {
             backgroundColor: theme.colors.surface,
             borderTopWidth: 1,
             borderTopColor: theme.colors.border,
-            paddingTop: 8,
+            paddingTop: 10,
             paddingBottom: 8 + insets.bottom,
-            height: 80 + insets.bottom,
+            height: 76 + insets.bottom,
+            elevation: 0,
+            shadowOpacity: 0,
           },
           tabBarActiveTintColor: theme.colors.primary,
-          tabBarInactiveTintColor: theme.colors.textSecondary,
+          tabBarInactiveTintColor: theme.colors.textTertiary,
           tabBarLabelStyle: {
-            fontSize: 11,
-            fontWeight: '600',
-            marginTop: 4,
+            fontFamily: 'DMSans_500Medium',
+            fontSize: 9.5,
+            fontWeight: '500',
+            letterSpacing: 0.2,
+            marginTop: 3,
           },
           tabBarIconStyle: {
             marginBottom: 0,
@@ -37,8 +42,8 @@ export default function TabLayout() {
         <Tabs.Screen
           name="index"
           options={{
-            tabBarIcon: ({ color }) => (
-              <Calendar size={22} color={color} />
+            tabBarIcon: ({ color, focused }) => (
+              <Calendar size={22} color={color} strokeWidth={focused ? 1.9 : 1.6} />
             ),
             tabBarLabel: 'Calendar',
             tabBarButtonTestID: 'tab-calendar',
@@ -47,8 +52,8 @@ export default function TabLayout() {
         <Tabs.Screen
           name="track"
           options={{
-            tabBarIcon: ({ color }) => (
-              <TrendingUp size={22} color={color} />
+            tabBarIcon: ({ color, focused }) => (
+              <TrendingUp size={22} color={color} strokeWidth={focused ? 1.9 : 1.6} />
             ),
             tabBarLabel: 'Overview',
             tabBarButtonTestID: 'tab-overview',
@@ -57,8 +62,8 @@ export default function TabLayout() {
         <Tabs.Screen
           name="insights"
           options={{
-            tabBarIcon: ({ color }) => (
-              <Lightbulb size={22} color={color} />
+            tabBarIcon: ({ color, focused }) => (
+              <Lightbulb size={22} color={color} strokeWidth={focused ? 1.9 : 1.6} />
             ),
             tabBarLabel: 'Insights',
             tabBarButtonTestID: 'tab-insights',
@@ -67,8 +72,8 @@ export default function TabLayout() {
         <Tabs.Screen
           name="settings"
           options={{
-            tabBarIcon: ({ color }) => (
-              <Settings size={22} color={color} />
+            tabBarIcon: ({ color, focused }) => (
+              <SlidersHorizontal size={22} color={color} strokeWidth={focused ? 1.9 : 1.6} />
             ),
             tabBarLabel: 'Settings',
             tabBarButtonTestID: 'tab-settings',

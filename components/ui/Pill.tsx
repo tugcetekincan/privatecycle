@@ -15,20 +15,16 @@ interface PillProps {
 
 export default function Pill({ label, tone = 'primary', dot, style, testID }: PillProps) {
   const { theme } = useTheme();
-
   const palette: Record<PillTone, { background: string; color: string }> = {
     primary: { background: theme.colors.primarySoft, color: theme.colors.primaryText },
     success: { background: theme.colors.successSoft, color: theme.colors.successText },
     warning: { background: theme.colors.warningSoft, color: theme.colors.warningText },
     teal: { background: theme.colors.tealSoft, color: theme.colors.tealText },
-    neutral: { background: theme.colors.secondary, color: theme.colors.textSecondary },
+    neutral: { background: theme.colors.cardDeep, color: theme.colors.textSecondary },
   };
   const colors = palette[tone];
-
   return (
-    <View
-      testID={testID}
-      style={[styles.pill, { backgroundColor: colors.background }, style]}>
+    <View testID={testID} style={[styles.pill, { backgroundColor: colors.background }, style]}>
       {dot && <View style={[styles.dot, { backgroundColor: colors.color }]} />}
       <Text style={[typography.caption, styles.text, { color: colors.color }]}>{label}</Text>
     </View>
@@ -42,17 +38,9 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     gap: 5,
     borderRadius: radii.pill,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 4,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
   },
-  dot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  text: {
-    fontSize: 11,
-    flexShrink: 1,
-    fontWeight: '700',
-  },
+  dot: { width: 6, height: 6, borderRadius: 3 },
+  text: { fontSize: 9.5, flexShrink: 1, fontWeight: '600' },
 });

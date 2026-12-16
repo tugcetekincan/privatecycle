@@ -4,7 +4,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 interface ThemeColors {
   background: string;
   surface: string;
+  surfaceTint: string;
+  cardDeep: string;
+  raised: string;
   primary: string;
+  onPrimary: string;
   primaryText: string;
   successText: string;
   warningText: string;
@@ -12,6 +16,7 @@ interface ThemeColors {
   secondary: string;
   text: string;
   textSecondary: string;
+  textTertiary: string;
   border: string;
   borderStrong: string;
   shadowColor: string;
@@ -21,15 +26,18 @@ interface ThemeColors {
   warning: string;
   warningSoft: string;
   error: string;
+  errorSoft: string;
+  danger: string;
+  dangerSoft: string;
   teal: string;
   tealSoft: string;
   primarySoft: string;
   primaryWeak: string;
-  surfaceTint: string;
   white: string;
   black: string;
   today: string;
   todaySoft: string;
+  scrim: string;
 }
 
 interface Theme {
@@ -44,65 +52,81 @@ interface ThemeContextType {
 }
 
 const lightColors: ThemeColors = {
-  background: '#fafafa',
-  surface: '#ffffff',
-  primary: '#e91e63',
-  primaryText: '#ad1457',
-  successText: '#2e7d32',
-  warningText: '#935800',
-  tealText: '#00796b',
-  secondary: '#f5f5f5',
-  text: '#333333',
-  textSecondary: '#666666',
-  border: '#f0f0f0',
-  borderStrong: '#e6e6e8',
-  shadowColor: '#000000',
-  accent: '#4caf50',
-  success: '#4caf50',
-  successSoft: '#e8f5e9',
-  warning: '#ff9800',
-  warningSoft: '#fff3e0',
-  error: '#f44336',
-  teal: '#009688',
-  tealSoft: '#e0f2f1',
-  primarySoft: '#fce4ec',
-  primaryWeak: '#f8bbd0',
-  surfaceTint: '#fff8fb',
-  white: '#ffffff',
-  black: '#000000',
-  today: '#0077b6',
-  todaySoft: '#e3f2fd',
+  background: '#F5EFE4',
+  surface: '#FCF8F0',
+  surfaceTint: '#F3EBDD',
+  cardDeep: '#F1E9DC',
+  raised: '#FCF8F0',
+  primary: '#B15A4B',
+  onPrimary: '#FCF8F0',
+  primaryText: '#8F4437',
+  successText: '#5E6F4F',
+  warningText: '#8D6735',
+  tealText: '#456660',
+  secondary: '#F1E9DC',
+  text: '#2B2622',
+  textSecondary: '#6C6359',
+  textTertiary: '#9C9184',
+  border: '#E4D9C8',
+  borderStrong: '#D3C5B0',
+  shadowColor: '#2B2622',
+  accent: '#5C827B',
+  success: '#7F906D',
+  successSoft: '#E6EADB',
+  warning: '#BD8C4D',
+  warningSoft: '#F4E6CE',
+  error: '#9E463B',
+  errorSoft: '#F1DFD9',
+  danger: '#9E463B',
+  dangerSoft: '#F1DFD9',
+  teal: '#5C827B',
+  tealSoft: '#DFEAE5',
+  primarySoft: '#F1DDD5',
+  primaryWeak: '#D9A99A',
+  white: '#FCF8F0',
+  black: '#1D1511',
+  today: '#2B2622',
+  todaySoft: '#F1E9DC',
+  scrim: 'rgba(28, 22, 18, 0.46)',
 };
 
 const darkColors: ThemeColors = {
-  background: '#121212',
-  surface: '#1e1e1e',
-  primary: '#e91e63',
-  primaryText: '#ffb3d1',
-  successText: '#a5d6a7',
-  warningText: '#ffbf66',
-  tealText: '#80cbc4',
-  secondary: '#2a2a2a',
-  text: '#ffffff',
-  textSecondary: '#b3b3b3',
-  border: '#333333',
-  borderStrong: '#3a3a3a',
+  background: '#181410',
+  surface: '#221D18',
+  surfaceTint: '#2A241E',
+  cardDeep: '#2A241E',
+  raised: '#2A241E',
+  primary: '#CC8672',
+  onPrimary: '#1D1511',
+  primaryText: '#E9AB99',
+  successText: '#C3D1B0',
+  warningText: '#EDCB9C',
+  tealText: '#ADCFC7',
+  secondary: '#2A241E',
+  text: '#F2E9DC',
+  textSecondary: '#C6B9A8',
+  textTertiary: '#A09385',
+  border: '#362D25',
+  borderStrong: '#4A3F34',
   shadowColor: '#000000',
-  accent: '#4caf50',
-  success: '#4caf50',
-  successSoft: '#1f3a24',
-  warning: '#ff9800',
-  warningSoft: '#3a2a14',
-  error: '#f44336',
-  teal: '#009688',
-  tealSoft: '#183b37',
-  primarySoft: '#3b1b28',
-  primaryWeak: '#5a2437',
-  surfaceTint: '#241a1e',
-  white: '#ffffff',
-  black: '#000000',
-  today: '#4fa8e0',
-  todaySoft: '#142a3a',
+  accent: '#84ACA2',
+  success: '#A0B18C',
+  successSoft: '#283023',
+  warning: '#D8A86B',
+  warningSoft: '#372B1C',
+  error: '#E69684',
+  errorSoft: '#3B2621',
+  danger: '#E69684',
+  dangerSoft: '#3B2621',
+  teal: '#84ACA2',
+  tealSoft: '#20322E',
+  primarySoft: '#3C2822',
+  primaryWeak: '#6E443B',
+  white: '#F2E9DC',
+  black: '#1D1511',
+  today: '#F2E9DC',
+  todaySoft: '#2A241E',
+  scrim: 'rgba(7, 5, 4, 0.64)',
 };
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined);

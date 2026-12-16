@@ -6,31 +6,22 @@ import { spacing, typography } from '@/design/tokens';
 interface SectionHeaderProps {
   title: string;
   meta?: string;
+  /** Kept for API compatibility; Paper Almanac uses no colored dot prefix. */
   dotColor?: string;
   style?: ViewStyle;
   testID?: string;
 }
 
-/** Colored dot + literal uppercase label + optional right-hand meta. */
-export default function SectionHeader({
-  title,
-  meta,
-  dotColor,
-  style,
-  testID,
-}: SectionHeaderProps) {
+/** Literal uppercase label + optional right-hand meta, no colored dot. */
+export default function SectionHeader({ title, meta, style, testID }: SectionHeaderProps) {
   const { theme } = useTheme();
-
   return (
     <View testID={testID} style={[styles.row, style]}>
-      <View style={styles.left}>
-        {dotColor && <View style={[styles.dot, { backgroundColor: dotColor }]} />}
-        <Text accessibilityRole="header" style={[typography.sectionLabel, styles.label, { color: theme.colors.textSecondary }]}>
-          {title}
-        </Text>
-      </View>
+      <Text accessibilityRole="header" style={[typography.sectionLabel, styles.label, { color: theme.colors.textTertiary }]}>
+        {title}
+      </Text>
       {meta && (
-        <Text style={[typography.sectionMeta, styles.meta, { color: theme.colors.textSecondary }]}>{meta}</Text>
+        <Text style={[typography.sectionMeta, styles.meta, { color: theme.colors.textTertiary }]}>{meta}</Text>
       )}
     </View>
   );
@@ -46,17 +37,6 @@ const styles = StyleSheet.create({
     marginTop: spacing.xxl,
     marginBottom: spacing.sm,
   },
-  left: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    flexShrink: 1,
-  },
   label: { flexShrink: 1 },
   meta: { flexShrink: 1, textAlign: 'right' },
-  dot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
 });

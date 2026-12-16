@@ -1,62 +1,38 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '@/hooks/useTheme';
-import { radii, spacing, typography } from '@/design/tokens';
+import { spacing, typography } from '@/design/tokens';
 
 interface ScreenHeaderProps {
   title: string;
   subtitle?: string;
-  icon: React.ReactNode;
+  /** Kept for API compatibility; the redesign has no decorative header tile. */
+  icon?: React.ReactNode;
   testID?: string;
 }
 
-/** Page title + subtitle + the 38px tinted icon tile used on every screen. */
-export default function ScreenHeader({ title, subtitle, icon, testID }: ScreenHeaderProps) {
+/** Serif page title + quiet subtitle. No decorative icon tile. */
+export default function ScreenHeader({ title, subtitle, testID }: ScreenHeaderProps) {
   const { theme } = useTheme();
-
   return (
     <View testID={testID} style={styles.header}>
-      <View style={styles.copy}>
-        <Text accessibilityRole="header" style={[typography.pageTitle, { color: theme.colors.text }]}>{title}</Text>
-        {subtitle && (
-          <Text style={[typography.pageSubtitle, styles.subtitle, { color: theme.colors.textSecondary }]}>
-            {subtitle}
-          </Text>
-        )}
-      </View>
-      <View
-        style={[
-          styles.iconTile,
-          { backgroundColor: theme.colors.primarySoft },
-        ]}>
-        {icon}
-      </View>
+      <Text accessibilityRole="header" style={[typography.pageTitle, { color: theme.colors.text }]}>{title}</Text>
+      {subtitle && (
+        <Text style={[typography.pageSubtitle, styles.subtitle, { color: theme.colors.textSecondary }]}>
+          {subtitle}
+        </Text>
+      )}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: spacing.base,
-    paddingHorizontal: spacing.xxl,
+    paddingHorizontal: 22,
     paddingTop: spacing.xxl,
-    paddingBottom: spacing.base,
-  },
-  copy: {
-    flex: 1,
-    minWidth: 0,
+    paddingBottom: spacing.md,
   },
   subtitle: {
-    marginTop: 2,
-  },
-  iconTile: {
-    width: 38,
-    height: 38,
-    borderRadius: radii.button,
-    alignItems: 'center',
-    justifyContent: 'center',
+    marginTop: 4,
   },
 });

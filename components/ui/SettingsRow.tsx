@@ -1,7 +1,7 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useTheme } from '@/hooks/useTheme';
-import IconTile, { TileTone } from './IconTile';
+import { type TileTone } from './IconTile';
 import { spacing, typography } from '@/design/tokens';
 
 interface SettingsRowProps {
@@ -14,57 +14,26 @@ interface SettingsRowProps {
   testID?: string;
   last?: boolean;
   titleColor?: string;
-  /** Optional accessibility label for the row action. */
   accessibilityLabel?: string;
   disabled?: boolean;
 }
 
-/** A quiet settings row with a 30px tinted icon tile and optional trailing action. */
-export default function SettingsRow({
-  icon,
-  tone = 'neutral',
-  title,
-  subtitle,
-  right,
-  onPress,
-  testID,
-  last = false,
-  titleColor,
-  accessibilityLabel,
-  disabled = false,
-}: SettingsRowProps) {
+/** Quiet settings row: bare line icon, title + caption, optional trailing control. */
+export default function SettingsRow({ icon, title, subtitle, right, onPress, testID, last = false, titleColor, accessibilityLabel, disabled = false }: SettingsRowProps) {
   const { theme } = useTheme();
-
   const content = (
     <>
-      <IconTile size={30} tone={tone}>
-        {icon}
-      </IconTile>
+      <View style={styles.icon}>{icon}</View>
       <View style={styles.copy}>
-        <Text
-          style={[
-            typography.rowTitle,
-            { color: titleColor ?? theme.colors.text },
-          ]}>
-          {title}
-        </Text>
+        <Text style={[typography.rowTitle, { color: titleColor ?? theme.colors.text }]}>{title}</Text>
         {subtitle && (
-          <Text style={[typography.caption, styles.subtitle, { color: theme.colors.textSecondary }]}>
-            {subtitle}
-          </Text>
+          <Text style={[typography.caption, styles.subtitle, { color: theme.colors.textTertiary }]}>{subtitle}</Text>
         )}
       </View>
       {right}
     </>
   );
-
-  const rowStyle = [
-    styles.row,
-    last && styles.last,
-    { borderBottomColor: theme.colors.border },
-    disabled && { opacity: 0.5 },
-  ];
-
+  const rowStyle = [styles.row, last && styles.last, { borderBottomColor: theme.colors.border }, disabled && { opacity: 0.45 }];
   if (onPress) {
     return (
       <TouchableOpacity
@@ -81,31 +50,20 @@ export default function SettingsRow({
       </TouchableOpacity>
     );
   }
-
-  return (
-    <View testID={testID} style={rowStyle}>
-      {content}
-    </View>
-  );
+  return <View testID={testID} style={rowStyle}>{content}</View>;
 }
 
 const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: spacing.md,
-    minHeight: 56,
-    paddingVertical: spacing.base,
+    gap: 12,
+    minHeight: 54,
+    paddingVertical: 11,
     borderBottomWidth: 1,
   },
-  last: {
-    borderBottomWidth: 0,
-  },
-  copy: {
-    flex: 1,
-    minWidth: 0,
-  },
-  subtitle: {
-    marginTop: 1,
-  },
+  last: { borderBottomWidth: 0 },
+  icon: { width: 20, alignItems: 'center', justifyContent: 'center' },
+  copy: { flex: 1, minWidth: 0 },
+  subtitle: { marginTop: 2, lineHeight: 15 },
 });

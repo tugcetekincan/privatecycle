@@ -1,6 +1,6 @@
 import { TextStyle } from 'react-native';
 
-/** The shared spacing scale from design/DESIGN.md. */
+/** Paper Almanac spacing scale. */
 export const spacing = {
   xxs: 4,
   xs: 6,
@@ -14,100 +14,123 @@ export const spacing = {
   huge: 32,
 } as const;
 
-/** Radius language: small controls -> cards -> pills. */
+/** Paper Almanac radii: small controls -> paper cards -> pills. */
 export const radii = {
   xs: 8,
   sm: 10,
   day: 11,
-  button: 12,
-  card: 16,
-  hero: 18,
+  button: 14,
+  card: 20,
+  hero: 22,
   pill: 999,
+} as const;
+
+/** Bundled font family names (loaded in app/_layout.tsx). */
+export const fonts = {
+  serif: 'Fraunces_500Medium',
+  serifSemi: 'Fraunces_600SemiBold',
+  serifItalic: 'Fraunces_500Medium_Italic',
+  sans: 'DMSans_400Regular',
+  sansMedium: 'DMSans_500Medium',
+  sansSemi: 'DMSans_600SemiBold',
 } as const;
 
 /** Type scale. Colors are applied by the consumer, not baked into the tokens. */
 export const typography: Record<string, TextStyle> = {
   display: {
-    fontSize: 44,
-    lineHeight: 48,
-    fontWeight: '800',
-    letterSpacing: -1.2,
+    fontFamily: fonts.serif,
+    fontSize: 52,
+    lineHeight: 54,
+    fontWeight: '500',
+    letterSpacing: -1.4,
   },
   pageTitle: {
-    fontSize: 28,
-    lineHeight: 32,
-    fontWeight: '800',
-    letterSpacing: -0.6,
+    fontFamily: fonts.serif,
+    fontSize: 33,
+    lineHeight: 37,
+    fontWeight: '500',
+    letterSpacing: -0.9,
   },
   pageSubtitle: {
-    fontSize: 12,
-    lineHeight: 17,
-    fontWeight: '500',
+    fontFamily: fonts.sans,
+    fontSize: 12.5,
+    lineHeight: 18,
+    fontWeight: '400',
   },
   todayTitle: {
-    fontSize: 22,
-    lineHeight: 26,
-    fontWeight: '800',
-    letterSpacing: -0.4,
+    fontFamily: fonts.serif,
+    fontSize: 26,
+    lineHeight: 30,
+    fontWeight: '500',
+    letterSpacing: -0.6,
   },
   cardTitle: {
-    fontSize: 18,
-    lineHeight: 22,
-    fontWeight: '800',
+    fontFamily: fonts.serif,
+    fontSize: 19,
+    lineHeight: 24,
+    fontWeight: '500',
     letterSpacing: -0.2,
   },
   statValue: {
-    fontSize: 26,
-    lineHeight: 30,
-    fontWeight: '800',
-    letterSpacing: -0.6,
+    fontFamily: fonts.serif,
+    fontSize: 24,
+    lineHeight: 28,
+    fontWeight: '500',
+    letterSpacing: -0.4,
   },
   sectionLabel: {
-    fontSize: 11,
-    lineHeight: 14,
-    fontWeight: '800',
-    letterSpacing: 0.8,
+    fontFamily: fonts.sansSemi,
+    fontSize: 9.5,
+    lineHeight: 13,
+    fontWeight: '600',
+    letterSpacing: 1.4,
   },
   sectionMeta: {
-    fontSize: 10,
+    fontFamily: fonts.sans,
+    fontSize: 10.5,
     lineHeight: 14,
-    fontWeight: '500',
+    fontWeight: '400',
   },
   rowTitle: {
+    fontFamily: fonts.sansMedium,
     fontSize: 13,
     lineHeight: 18,
-    fontWeight: '700',
+    fontWeight: '500',
   },
   body: {
-    fontSize: 13,
+    fontFamily: fonts.sans,
+    fontSize: 12.5,
     lineHeight: 19,
     fontWeight: '400',
   },
   caption: {
+    fontFamily: fonts.sans,
     fontSize: 11,
     lineHeight: 15,
-    fontWeight: '500',
+    fontWeight: '400',
   },
   micro: {
+    fontFamily: fonts.sansSemi,
     fontSize: 9,
     lineHeight: 12,
-    fontWeight: '800',
-    letterSpacing: 0.8,
+    fontWeight: '600',
+    letterSpacing: 1.3,
   },
 };
 
+/** Cards are flat paper in light mode; dark mode adds a soft low shadow. */
 export const cardShadow = (theme: any) => ({
-  elevation: 2,
+  elevation: 0,
   shadowColor: theme.colors.shadowColor,
-  shadowOffset: { width: 0, height: 2 },
-  shadowOpacity: theme.isDark ? 0.35 : 0.06,
-  shadowRadius: 10,
+  shadowOffset: { width: 0, height: theme.isDark ? 8 : 0 },
+  shadowOpacity: theme.isDark ? 0.22 : 0,
+  shadowRadius: theme.isDark ? 16 : 0,
 });
 
 export const floatingShadow = (theme: any) => ({
   elevation: 10,
   shadowColor: theme.colors.shadowColor,
-  shadowOffset: { width: 0, height: 12 },
-  shadowOpacity: theme.isDark ? 0.45 : 0.18,
-  shadowRadius: 32,
+  shadowOffset: { width: 0, height: 14 },
+  shadowOpacity: theme.isDark ? 0.5 : 0.16,
+  shadowRadius: 30,
 });

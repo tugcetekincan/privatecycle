@@ -1,4 +1,5 @@
 import { ActivityIndicator, Text, View } from 'react-native';
+import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -16,6 +17,14 @@ installDevGlobals();
 
 function RootLayoutContent() {
   const { theme } = useTheme();
+  const [fontsLoaded] = useFonts({
+    Fraunces_500Medium: require('../assets/fonts/Fraunces-Medium.ttf'),
+    Fraunces_500Medium_Italic: require('../assets/fonts/Fraunces-MediumItalic.ttf'),
+    Fraunces_600SemiBold: require('../assets/fonts/Fraunces-SemiBold.ttf'),
+    DMSans_400Regular: require('../assets/fonts/DMSans-Regular.ttf'),
+    DMSans_500Medium: require('../assets/fonts/DMSans-Medium.ttf'),
+    DMSans_600SemiBold: require('../assets/fonts/DMSans-SemiBold.ttf'),
+  });
   const { isCompleted } = useMigration();
   const { ready: isDevSeedReady } = useDevSeed(isCompleted);
   const firstRun = useFirstRun(isCompleted && isDevSeedReady);
@@ -23,7 +32,7 @@ function RootLayoutContent() {
   useAutoBackup();
   useNotifications(appReady);
 
-  if (!appReady && firstRun.status === 'loading') {
+  if (!fontsLoaded || (!appReady && firstRun.status === 'loading')) {
     return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16, backgroundColor: theme.colors.background }}>
       <ActivityIndicator color={theme.colors.primary} accessibilityLabel="Opening your calendar" />
       <Text style={{ color: theme.colors.textSecondary, fontSize: 13 }}>Opening your calendar…</Text>
