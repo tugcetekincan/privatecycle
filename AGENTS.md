@@ -19,6 +19,7 @@ current when the workflow changes. Deeper runbooks live in
 - Expo SDK 58 / React Native 0.88.1, **New Architecture (the only option since SDK 55)**, TypeScript strict
 - `expo-router` v8 (file-based routes under `app/`), `useFocusEffect` re-exported by `expo-router` (no direct `@react-navigation/*` imports)
 - `expo-sqlite` (wa-sqlite on web), AsyncStorage for preferences only
+- `expo-font` + bundled **Fraunces** (display/dates/numbers) and **DM Sans** (UI/body) in `assets/fonts/`, loaded in `app/_layout.tsx`
 - `expo-notifications` for local, on-device reminders (no push backend)
 - Playwright + Jest for verification; Maestro for device flows
 - Node 22 locally and in CI (SDK 58 requires >=22.13; npm runs with `legacy-peer-deps` — see `.npmrc`)
@@ -36,7 +37,7 @@ app/                    expo-router screens
   notifications.tsx     Reminder setup: privacy, voice, per-reminder toggles
   private/index.tsx     PIN-protected intimacy calendar (outside the tab bar)
 app.config.js           base identity from app.json + APP_VARIANT=dev overrides
-components/             CustomDialog, MoodPicker (faces + tags),
+components/             CustomDialog, MoodPicker (faces + tags), MoodFace (custom line faces),
                         PrivateGate (PIN gate), PrivateCalendar (month + day sheet),
                         onboarding/FirstRun (skippable first-run guide)
 components/ui/          ScreenHeader, SectionHeader, Card/GradientCard, Pill,
@@ -44,8 +45,10 @@ components/ui/          ScreenHeader, SectionHeader, Card/GradientCard, Pill,
                         ScreenFade (the shared design-language primitives)
                         Sheet (shared daily/private/PIN entry sheet with safe
                         footer insets and reduced-motion support)
-design/                 DESIGN.md (authoritative visual language), tokens.ts,
-                        tidemark-vector/ (launcher trace and proof)
+design/                 DESIGN.md (Paper Almanac visual language), tokens.ts,
+                        tidemark-vector/ (launcher trace and proof),
+                        mockups/ (approved light/dark boards + PARITY.md audit)
+assets/fonts/           Fraunces + DM Sans TTF subsets (bundled, no network fonts)
 hooks/                  useTheme, useDialog, useMigration, useAutoBackup,
                         useDevSeed (URL-seed handling), useFirstRun (root gate),
                         useFrameworkReady, useOpenCalendar (typed Calendar
@@ -425,13 +428,12 @@ is a gitignored drop box for a user export — the app's normal
   moods keep ratings/tags and a recent list; Insights Today renders log-backed
   tips without a phase; pattern panels state the exact 3-starts / phased-days /
   mood-comparison thresholds without promising a pattern.
-- The Calendar grid is a soft card with rounded day cells; tracked non-period
-  days are a tiny muted dot, not a grey fill. Today is a transparent ring so a
-  period fill remains visible.
-- Theming via `useTheme()` only; no hardcoded colors except the intentional
-  period-pink accents and per-item palettes (`FLOW_LEVELS`, `MOODS`).
+- The Calendar grid is a soft card with circular day cells: period = clay disc with `onPrimary` numerals; predicted = clay outline; fertile window = `tealSoft` disc; recorded ovulation = eucalyptus dot; tracked non-period days = tiny `textTertiary` dot (never a grey fill); today = offset ink ring so a period fill remains visible. The legend inside the card shows all six keys in a 3×2 grid. ScreenHeader has no decorative icon tile; SectionHeader has no colored dot prefix.
+- Theming via `useTheme()` only; no hardcoded colours or old hot-pink accents. Charts/cards use semantic tokens (`primary`, `primaryText`, `primarySoft`, `teal*`, `success*`, `warning*`, `danger*`, `textTertiary`, `cardDeep`).
 - Dialogs go through `useDialog()` (`showSuccess`, `showConfirm`, `showChoice`,
   …) and render `<DialogComponent />` once per screen.
+- Emoji are never rendered in the UI: use Lucide line icons (semantic glyphs for symptoms, today focus/tips, pattern cards, phase tips) and `components/MoodFace.tsx` custom line faces. Catalog data may keep emoji for compatibility.
+- Dialogs use `components/CustomDialog.tsx`'s stacked pill system; destructive actions always use explicit `danger` fill with Cancel visible, and inline guards stay inside the open `Sheet`.
 - Add `testID` to every new interactive element, kebab-case
   (`area-element` / `area-element-{id}`). See the verify skill for the current
   inventory. Text selectors are a last resort.
@@ -465,8 +467,7 @@ is a gitignored drop box for a user export — the app's normal
   `textTransform: 'uppercase'`: React Native Android applies the transform
   with the device locale, so Turkish devices render dotted İ (`FEELİNGS`).
 - Dev-only UI/logic is wrapped in `__DEV__`.
-- Launcher sources live in `assets/images/tidemark/*.svg`; regenerate their
-  committed PNG exports with `npm run icons:generate` after editing. `app.json`
+- Launcher sources live in `assets/images/tidemark/*.svg`; regenerate their committed PNG exports with `npm run icons:generate` after editing. `app.json`
   selects production and `app.config.js` selects nightly (dark teal + amber
   marker); dev reuses the production Tidemark artwork, so only the name, scheme
   and package distinguish that identity. Android adaptive exports have separate

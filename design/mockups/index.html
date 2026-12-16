@@ -1,0 +1,696 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PrivateCycle — Paper Almanac mockups</title>
+<link rel="stylesheet" href="mockup.css">
+<style>
+.dark .day.period .disc{color:#1D1511;background:var(--clay)}
+.dark .cal-legend .lg .ring-ink{border-color:var(--ink)}
+.dark .btn{color:#1C1916}
+#screens{display:none}
+#board{width:1430px;padding:50px 56px 56px;gap:36px}
+.board-grid{gap:42px 36px}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="mark" viewBox="0 0 64 64">
+    <path d="M8 8 A48 48 0 0 1 56 56" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>
+    <path d="M8 27 A29 29 0 0 1 37 56" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>
+    <circle cx="28.5" cy="35.5" r="5.2" fill="var(--mark-dot,#B15A4B)"/>
+  </symbol>
+  <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="3.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></symbol>
+  <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h3.5l2.5-6 4.2 12 2.6-6H21"/></symbol>
+  <symbol id="i-insights" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.9 10.6c.7.6 1 1.4 1 2.4h5.8c0-1 .3-1.8 1-2.4A6 6 0 0 0 12 3z"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10.5" rx="3.2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/><circle cx="12" cy="15.8" r="1.1" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6.2 16.5V11a5.8 5.8 0 0 1 11.6 0v5.5l1.4 2H4.8l1.4-2zM10 21h4"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.3A8.3 8.3 0 0 1 9.7 4 8.5 8.5 0 1 0 20 14.3z"/></symbol>
+  <symbol id="i-export" viewBox="0 0 24 24"><path d="M12 4v11M8 11l4 4 4-4M5 19.5h14"/></symbol>
+  <symbol id="i-import" viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4M5 19.5h14"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6.2C10 4.7 7 4.7 5 6.2v13c2-1.5 5-1.5 7 0 2-1.5 5-1.5 7 0v-13c-2-1.5-5-1.5-7 0zM12 6.2v13"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5"/><circle cx="12" cy="8" r="1" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l7 2.8v5.4c0 4.5-3 8-7 9.8-4-1.8-7-5.3-7-9.8V5.8L12 3z"/><path d="M9 12l2.2 2.2L15.2 10"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+  <symbol id="i-chevL" viewBox="0 0 24 24"><path d="M14.5 6l-6 6 6 6"/></symbol>
+  <symbol id="i-chevR" viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6"/></symbol>
+  <symbol id="i-arrowR" viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></symbol>
+  <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 3L8 18.5 4 20zM14 6.5l3.5 3.5"/></symbol>
+  <symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 3.5c3.5 4.4 5.5 7 5.5 9.8a5.5 5.5 0 0 1-11 0c0-2.8 2-5.4 5.5-9.8z"/></symbol>
+  <symbol id="i-flame" viewBox="0 0 24 24"><path d="M12 3.5c1 3 4.5 4.5 4.5 8.5a4.5 4.5 0 0 1-9 0c0-1.5.5-2.6 1.4-3.8.3 1.4 1 2 1.8 2.4C10.6 8 11 5.5 12 3.5z"/></symbol>
+  <symbol id="i-bowl" viewBox="0 0 24 24"><path d="M4.5 11.5h15a7.5 7.5 0 0 1-15 0zM9 7.2c0-1 1-1 1-2M13.2 7.2c0-1 1-1 1-2M4 20h16"/></symbol>
+  <symbol id="i-heart" viewBox="0 0 24 24"><path d="M12 20s-7-4.3-7-9.3A3.9 3.9 0 0 1 12 8a3.9 3.9 0 0 1 7 2.7c0 5-7 9.3-7 9.3z"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M9.5 7V5h5v2M7 7l1 13h8l1-13M10 11v6M14 11v6"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6L17 7M7 17l-1.4 1.4"/></symbol>
+  <symbol id="i-leaf" viewBox="0 0 24 24"><path d="M5 19c0-8 5-13 14-14 1 9-4 14-12 14H5zM5 19c2-4 5-7 9-9"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-walk" viewBox="0 0 24 24"><circle cx="13" cy="4.5" r="1.6"/><path d="M12 8l-2.5 5 3 2.5V20M9.5 13l-3 4M12 8l4 2 2-.5"/></symbol>
+  <symbol id="f-rough" viewBox="0 0 32 32"><path d="M10.5 14l2.6 1.2M21.5 14l-2.6 1.2M11 23Q16 18.5 21 23"/></symbol>
+  <symbol id="f-low" viewBox="0 0 32 32"><circle cx="12" cy="15" r="1" fill="currentColor" stroke="none"/><circle cx="20" cy="15" r="1" fill="currentColor" stroke="none"/><path d="M12 22.5Q16 20 20 22.5"/></symbol>
+  <symbol id="f-okay" viewBox="0 0 32 32"><circle cx="12" cy="15" r="1" fill="currentColor" stroke="none"/><circle cx="20" cy="15" r="1" fill="currentColor" stroke="none"/><path d="M12.5 21.8h7"/></symbol>
+  <symbol id="f-good" viewBox="0 0 32 32"><circle cx="12" cy="15" r="1" fill="currentColor" stroke="none"/><circle cx="20" cy="15" r="1" fill="currentColor" stroke="none"/><path d="M11 20Q16 25.5 21 20"/></symbol>
+  <symbol id="f-great" viewBox="0 0 32 32"><path d="M10.5 16.2q2-2.2 4 0M17.5 16.2q2-2.2 4 0M10.5 19.8Q16 26.5 21.5 19.8"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.5-3.5L4 9M4 4v5h5M4 13a8 8 0 0 0 14.5 3.5L20 15M20 20v-5h-5"/></symbol>
+  <symbol id="i-harddrive" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M3.5 13h17"/><circle cx="16.8" cy="16" r=".9" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4l8.5 15h-17L12 4zM12 10v4"/><circle cx="12" cy="16.5" r=".9" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.1" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.1" fill="currentColor" stroke="none"/><circle cx="18" cy="12" r="1.1" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-message" viewBox="0 0 24 24"><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 3.5V16H6.5A2.5 2.5 0 0 1 4 13.5v-7z"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M20.5 3.5L3.5 10l6.5 2.5 2.5 6.5 8-15.5zM10 12.5L20.5 3.5"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3.5l1.8 5.2 5.2 1.8-5.2 1.8L12 17.5l-1.8-5.2L5 10.5l5.2-1.8L12 3.5z"/></symbol>
+  <symbol id="i-belloff" viewBox="0 0 24 24"><path d="M6.2 16.5V11a5.8 5.8 0 0 1 9.3-4.7M18 11v5.5l1.3 2H6M10 21h4M4 4l16 16"/></symbol>
+  <symbol id="i-chevDown" viewBox="0 0 24 24"><path d="M6 9.5l6 6 6-6"/></symbol>
+</defs></svg>
+
+<!-- ============================================================ SCREENS -->
+<div id="screens">
+<!-- 1. ONBOARDING -->
+<section class="screen" id="s-onboarding">
+  <div class="ob-top">
+    <div class="brand-lock"><svg viewBox="0 0 64 64"><use href="#mark"/></svg><span class="word">Private<em>Cycle</em></span></div>
+    <span class="skip">Skip</span>
+  </div>
+  <div class="ob-art">
+    <svg viewBox="0 0 390 315" preserveAspectRatio="xMidYMid slice" fill="none">
+      <circle cx="292" cy="332" r="286" stroke="#E3C8BA" stroke-width="1.4"/>
+      <circle cx="292" cy="332" r="238" stroke="#D9A996" stroke-width="1.6"/>
+      <circle cx="292" cy="332" r="190" stroke="#CF8C7B" stroke-width="1.8"/>
+      <circle cx="292" cy="332" r="142" stroke="#C98670" stroke-width="1.9"/>
+      <circle cx="292" cy="332" r="94" stroke="#E7C9A8" stroke-width="2.2"/>
+      <circle cx="292" cy="332" r="46" stroke="#EAD6BC" stroke-width="2"/>
+      <circle cx="157" cy="188" r="10" fill="#F5EFE4" stroke="#B15A4B" stroke-width="1.4"/>
+      <circle cx="157" cy="188" r="4.6" fill="#B15A4B"/>
+      <circle cx="92" cy="105" r="2.6" fill="#7F906D"/>
+      <circle cx="262" cy="92" r="2.2" fill="#BD8C4D"/>
+      <circle cx="330" cy="160" r="2.4" fill="#B15A4B" opacity=".55"/>
+    </svg>
+  </div>
+  <div class="ob-copy">
+    <div class="ob-eyebrow">A quieter way to keep track</div>
+    <h1>Find your<br>own rhythm.</h1>
+    <p>Make room for the patterns that are yours. A private journal of cycles, moods and small notes — kept on this device alone.</p>
+  </div>
+  <div class="ob-foot">
+    <div class="ob-privacy"><svg class="ic"><use href="#i-lock"/></svg><span>Private by design. Yours to keep.</span></div>
+    <div class="btn">Continue <svg class="ic sm" style="width:17px;height:17px"><use href="#i-arrowR"/></svg></div>
+    <div class="ob-progress"><i class="on"></i><i></i><i></i></div>
+  </div>
+</section>
+
+<!-- 2. CALENDAR -->
+<section class="screen cal-tight" id="s-calendar">
+  <div class="content">
+    <div class="diary-date">Tuesday, 15 December</div>
+    <h1 class="page-title">Your cycle</h1>
+    <p class="sub">Tap a day to make a note</p>
+    <div class="card cal-card">
+      <div class="cal-head">
+        <div class="nav-btn"><svg class="ic sm"><use href="#i-chevL"/></svg></div>
+        <div class="cal-month">December 2026</div>
+        <div class="nav-btn"><svg class="ic sm"><use href="#i-chevR"/></svg></div>
+      </div>
+      <div class="cal-week"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span></div>
+      <div class="cal-grid">
+        <div></div><div class="day"><span class="disc">1</span><i class="marker"></i></div><div class="day"><span class="disc">2</span><i class="marker"></i></div><div class="day"><span class="disc">3</span><i class="marker"></i></div><div class="day"><span class="disc">4</span></div><div class="day"><span class="disc">5</span><i class="marker"></i></div><div class="day"><span class="disc">6</span><i class="marker"></i></div>
+        <div class="day"><span class="disc">7</span><i class="marker"></i></div><div class="day"><span class="disc">8</span><i class="marker"></i></div><div class="day"><span class="disc">9</span><i class="marker"></i></div><div class="day period"><span class="disc">10</span></div><div class="day period"><span class="disc">11</span></div><div class="day period"><span class="disc">12</span></div><div class="day period"><span class="disc">13</span></div>
+        <div class="day period"><span class="disc">14</span></div><div class="day period today"><span class="disc">15</span></div><div class="day future"><span class="disc">16</span><i class="marker"></i></div><div class="day future"><span class="disc">17</span><i class="marker"></i></div><div class="day future"><span class="disc">18</span><i class="marker"></i></div><div class="day future"><span class="disc">19</span></div><div class="day fertile"><span class="disc">20</span></div>
+        <div class="day fertile"><span class="disc">21</span></div><div class="day fertile"><span class="disc">22</span></div><div class="day fertile"><span class="disc">23</span></div><div class="day fertile"><span class="disc">24</span><i class="marker"></i></div><div class="day fertile"><span class="disc">25</span></div><div class="day future"><span class="disc">26</span></div><div class="day future"><span class="disc">27</span></div>
+        <div class="day future"><span class="disc">28</span></div><div class="day future"><span class="disc">29</span></div><div class="day future"><span class="disc">30</span></div><div class="day future"><span class="disc">31</span></div><div></div><div></div><div></div>
+      </div>
+      <div class="cal-legend">
+        <span class="lg"><i class="clay"></i>Period</span>
+        <span class="lg"><i class="logged"></i>No Period</span>
+        <span class="lg"><i class="ring-clay"></i>Predicted</span>
+        <span class="lg"><i class="euc"></i>Ovulation</span>
+        <span class="lg"><i class="fertile"></i>Fertile</span>
+        <span class="lg"><i class="ring-ink"></i>Today</span>
+      </div>
+    </div>
+    <div class="section-head" style="margin-top:14px"><span class="eyebrow">PERIOD ESTIMATES</span><span class="meta">Next 3</span></div>
+    <div class="rows">
+      <div class="rowline"><span class="date">6 January</span><span class="in">in 22 days</span></div>
+      <div class="rowline"><span class="date">3 February</span><span class="in">in 50 days</span></div>
+      <div class="rowline"><span class="date">5 March</span><span class="in">in 80 days</span></div>
+    </div>
+    <p class="footnote italic" style="margin-top:5px">From your last four cycles. Predicted spans use the median of your last 4 periods (5 days).</p>
+    <div class="section-head" style="margin-top:11px"><span class="eyebrow" style="color:var(--euc-deep)">FERTILITY FORECAST</span><span class="meta">Wellness estimate</span></div>
+    <div class="rows">
+      <div class="rowline frow"><span class="date">Last recorded ovulation</span><span class="in euc">25 Nov</span></div>
+      <div class="rowline frow"><span class="date">Ovulation expected</span><span class="in euc">24 Dec · in 9 days</span></div>
+      <div class="rowline frow" style="border-bottom:none"><span class="date">Fertile window</span><span class="in euc">19–25 Dec</span></div>
+    </div>
+    <p class="footnote" style="margin-top:2px">Personalized from your recorded cycles · wellness estimate, not a contraceptive method.</p>
+  </div>
+  <nav class="tabbar">
+    <div class="tab active"><svg class="ic"><use href="#i-calendar"/></svg><span>Calendar</span><span class="dot"></span></div>
+    <div class="tab"><svg class="ic"><use href="#i-pulse"/></svg><span>Overview</span><span class="dot"></span></div>
+    <div class="tab"><svg class="ic"><use href="#i-insights"/></svg><span>Insights</span><span class="dot"></span></div>
+    <div class="tab"><svg class="ic"><use href="#i-sliders"/></svg><span>Settings</span><span class="dot"></span></div>
+    <div class="home"></div>
+  </nav>
+</section>
+
+<!-- 3. OVERVIEW -->
+<section class="screen ov-screen" id="s-overview">
+  <div class="content">
+    <h1 class="page-title">Overview</h1>
+    <p class="sub">Your cycle, gently measured</p>
+
+    <div class="hero">
+      <div class="hero-top">
+        <div class="hero-left">
+          <div class="eyebrow">CYCLE DAY</div>
+          <div class="big">6<small>of ~29 days</small></div>
+        </div>
+        <div class="hero-right">
+          <div class="eyebrow">NEXT PERIOD</div>
+          <div class="val">22<small>days</small></div>
+          <div class="d">6 January</div>
+        </div>
+      </div>
+      <div class="phasebar">
+        <i style="flex:31;background:var(--clay)"></i>
+        <i style="flex:21;background:var(--sage)"></i>
+        <i style="flex:17;background:var(--euc)"></i>
+        <i style="flex:31;background:var(--honey)"></i>
+        <span class="phase-marker"></span>
+      </div>
+      <div class="phase-labels"><span>Period</span><span>Follicular</span><span>Ovulation</span><span>Luteal</span></div>
+      <div class="phase-now">
+        <span class="now"><i></i>Menstrual phase · day 6</span>
+        <span class="est">estimated</span>
+      </div>
+    </div>
+
+    <div class="stat-strip">
+      <div class="stat"><b>29<small>d</small></b><span>Avg cycle</span></div>
+      <div class="stat"><b>5<small>d</small></b><span>Typical<br>period</span></div>
+      <div class="stat"><b>6<small>d</small></b><span>Last period<br>· in progress</span></div>
+      <div class="stat"><b>±1<small>d</small></b><span>Cycle<br>variation</span></div>
+    </div>
+    <p class="footnote italic" style="margin:5px 2px 0;font-size:10px">Typical period is the median of your last 2 complete periods. Your current period is excluded until it ends.</p>
+
+    <div class="mini-card">
+      <div class="mini-head">
+        <span class="mini-title">Cycle length</span>
+        <div style="display:flex;align-items:center;gap:8px"><span class="meta" style="font-size:9.5px">Last 4 cycles</span><span class="pill sage">Regular</span></div>
+      </div>
+      <div class="cycle-chart">
+        <div class="avg-line" style="bottom:calc(14px + 46px)"></div>
+        <div class="bar-wrap"><span class="bar-val">31</span><div class="bar" style="height:68px"></div></div>
+        <div class="bar-wrap"><span class="bar-val">30</span><div class="bar" style="height:65px"></div></div>
+        <div class="bar-wrap"><span class="bar-val">28</span><div class="bar" style="height:58px"></div></div>
+        <div class="bar-wrap"><span class="bar-val">29</span><div class="bar new" style="height:61px"></div></div>
+      </div>
+      <div class="chart-x"><span>Aug</span><span>Sep</span><span>Oct</span><span>Nov</span></div>
+      <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:4px">
+        <span class="footnote" style="margin:0">Average 29 days · range 28–31</span>
+        <span></span>
+      </div>
+    </div>
+
+    <div class="section-head" style="margin-top:15px;margin-bottom:5px"><span class="eyebrow">SYMPTOMS</span><span class="meta">126 tracked days</span></div>
+    <div class="card" style="padding:6px 16px 8px">
+      <div class="sym-row">
+        <div class="sym-top"><span class="sym-name"><i style="background:var(--clay)"></i>Cramps</span><span class="sym-val">16%</span></div>
+        <div class="sym-bar"><i style="flex:85;background:var(--clay)"></i><i style="flex:6;background:var(--sage)"></i><i style="flex:3;background:var(--euc)"></i><i style="flex:6;background:var(--honey)"></i></div>
+        <div class="sym-cap">20 of 126 days · mostly menstrual</div>
+      </div>
+      <div class="sym-row">
+        <div class="sym-top"><span class="sym-name"><i style="background:var(--honey)"></i>Headache</span><span class="sym-val">9%</span></div>
+        <div class="sym-bar"><i style="flex:12;background:var(--clay)"></i><i style="flex:6;background:var(--sage)"></i><i style="flex:0;background:var(--euc)"></i><i style="flex:82;background:var(--honey)"></i></div>
+        <div class="sym-cap">11 of 126 days · mostly luteal</div>
+      </div>
+    </div>
+  </div>
+  <nav class="tabbar">
+    <div class="tab"><svg class="ic"><use href="#i-calendar"/></svg><span>Calendar</span><span class="dot"></span></div>
+    <div class="tab active"><svg class="ic"><use href="#i-pulse"/></svg><span>Overview</span><span class="dot"></span></div>
+    <div class="tab"><svg class="ic"><use href="#i-insights"/></svg><span>Insights</span><span class="dot"></span></div>
+    <div class="tab"><svg class="ic"><use href="#i-sliders"/></svg><span>Settings</span><span class="dot"></span></div>
+    <div class="home"></div>
+  </nav>
+</section>
+
+<!-- 4. INSIGHTS -->
+<section class="screen in-screen" id="s-insights">
+  <div class="content">
+    <h1 class="page-title">Insights</h1>
+    <p class="sub">What your notes are telling you</p>
+
+    <div class="lead">
+      <div class="lead-top">
+        <span class="eyebrow" style="color:var(--clay-deep)">TODAY · MENSTRUAL, DAY 6</span>
+        <span class="day">Tue 15 Dec</span>
+      </div>
+      <h2>Rest &amp; replenish.</h2>
+      <p>Hormones sit at their baseline, so energy turns inward. A warm, slower day — and fewer yeses — will probably feel kinder than pushing through.</p>
+      <div class="hr"></div>
+      <div class="tip">
+        <div class="tip-ic"><svg class="ic"><use href="#i-flame"/></svg></div>
+        <div><div class="focus-eyebrow">TODAY'S FOCUS</div><b style="font-size:12.5px;font-weight:600;display:block;margin-top:2px">Warmth over intensity</b><span>A heating pad, an early night, and one fewer commitment.</span></div>
+      </div>
+    </div>
+
+    <div class="section-head" style="margin-top:17px;margin-bottom:2px"><span class="eyebrow">YOUR PATTERNS</span><span class="meta">126 logged days</span></div>
+
+    <div class="pattern-card">
+      <div class="pat-top">
+        <div>
+          <span class="eyebrow" style="color:var(--clay-deep);font-size:8.5px">CRAMPS · MOSTLY MENSTRUAL</span>
+          <h3>Cramps tend to arrive<br>with your period</h3>
+        </div>
+        <div class="num">85%<small>in menstrual</small></div>
+      </div>
+      <p>17 of your 20 cramp days fell in the menstrual phase.</p>
+      <div class="mini-bar"><i style="flex:85;background:var(--clay)"></i><i style="flex:6;background:var(--sage)"></i><i style="flex:3;background:var(--euc)"></i><i style="flex:6;background:var(--honey)"></i></div>
+      <div class="sample-line"><i></i>Sample · 20 cramp days</div>
+      <div class="pat-tip"><b>TRY THIS</b><span>Heat, gentle movement and magnesium may help.</span></div>
+    </div>
+
+    <div class="pattern-card">
+      <div class="pat-top">
+        <div>
+          <span class="eyebrow" style="color:var(--euc-deep);font-size:8.5px">MOOD · FERTILE WINDOW</span>
+          <h3>Mood lifts in your<br>fertile window</h3>
+        </div>
+        <div class="num">+2.1<small>vs menstrual</small></div>
+      </div>
+      <div class="compare">
+        <div class="crow"><span class="lbl">Fertile</span><div class="track"><i style="width:88%;background:var(--euc)"></i></div><b>4.0</b></div>
+        <div class="crow"><span class="lbl">Menstrual</span><div class="track"><i style="width:42%;background:var(--clay)"></i></div><b>1.9</b></div>
+      </div>
+      <div class="sample-line"><i></i>Sample · 121 mood days</div>
+      <div class="pat-tip"><b>TRY THIS</b><span>Plan demanding work for your fertile window.</span></div>
+    </div>
+  </div>
+  <nav class="tabbar">
+    <div class="tab"><svg class="ic"><use href="#i-calendar"/></svg><span>Calendar</span><span class="dot"></span></div>
+    <div class="tab"><svg class="ic"><use href="#i-pulse"/></svg><span>Overview</span><span class="dot"></span></div>
+    <div class="tab active"><svg class="ic"><use href="#i-insights"/></svg><span>Insights</span><span class="dot"></span></div>
+    <div class="tab"><svg class="ic"><use href="#i-sliders"/></svg><span>Settings</span><span class="dot"></span></div>
+    <div class="home"></div>
+  </nav>
+</section>
+
+<!-- 5. DAY SHEET -->
+<section class="screen sheet-screen" id="s-sheet">
+  <div class="bg">
+    <div class="content">
+      <div class="ob-top" style="padding:0;justify-content:space-between"><span class="serif" style="font-size:19px">December 2026</span><span class="nav-btn"><svg class="ic sm"><use href="#i-chevL"/></svg></span></div>
+      <div class="card cal-card" style="margin-top:12px">
+        <div class="cal-week"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span></div>
+        <div class="cal-grid" style="margin-top:10px">
+          <div></div><div class="day"><span class="disc">1</span></div><div class="day"><span class="disc">2</span></div><div class="day"><span class="disc">3</span></div><div class="day"><span class="disc">4</span></div><div class="day"><span class="disc">5</span></div><div class="day"><span class="disc">6</span></div>
+          <div class="day"><span class="disc">7</span></div><div class="day"><span class="disc">8</span></div><div class="day"><span class="disc">9</span></div><div class="day period"><span class="disc">10</span></div><div class="day period"><span class="disc">11</span></div><div class="day period"><span class="disc">12</span></div><div class="day period"><span class="disc">13</span></div>
+          <div class="day period"><span class="disc">14</span></div><div class="day period"><span class="disc">15</span></div><div class="day"><span class="disc">16</span></div><div class="day"><span class="disc">17</span></div><div class="day"><span class="disc">18</span></div><div class="day"><span class="disc">19</span></div><div class="day"><span class="disc">20</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="scrim"></div>
+  <div class="sheet">
+    <div class="handle"></div>
+    <div class="sheet-body">
+      <div class="sheet-head">
+        <div><h2>Tuesday, 15 December</h2><div class="hint">Mood saves as you go · other changes below</div></div>
+        <div class="x-btn"><svg class="ic"><use href="#i-x"/></svg></div>
+      </div>
+      <div class="sec">
+        <div class="sec-head"><span class="sec-title">Period</span><span class="toggle">On <span class="switch"></span></span></div>
+        <div class="chips" style="margin-top:11px"><span class="chip sel">Light</span><span class="chip">Medium</span><span class="chip">Heavy</span></div>
+      </div>
+      <div class="sec">
+        <div class="sec-head"><span class="sec-title">Mood</span><span class="pill neutral" style="font-size:9.5px">Auto-saves</span></div>
+        <div class="faces">
+          <div class="face-item"><div class="face-circle"><svg><use href="#f-rough"/></svg></div><span>Rough</span></div>
+          <div class="face-item"><div class="face-circle"><svg><use href="#f-low"/></svg></div><span>Low</span></div>
+          <div class="face-item"><div class="face-circle"><svg><use href="#f-okay"/></svg></div><span>Okay</span></div>
+          <div class="face-item sel"><div class="face-circle"><svg><use href="#f-good"/></svg></div><span>Good</span></div>
+          <div class="face-item"><div class="face-circle"><svg><use href="#f-great"/></svg></div><span>Great</span></div>
+        </div>
+        <div class="mood-toggle">
+          <div><b>Edit feelings</b><span>3 feelings · Anxious ×2, Tired ×3, Happy ×2</span></div>
+          <svg class="ic"><use href="#i-chevR"/></svg>
+        </div>
+      </div>
+      <div class="sec">
+        <div class="sec-head"><span class="sec-title">Symptoms</span><span class="sec-note">tap to add</span></div>
+        <div class="chips" style="margin-top:10px">
+          <span class="chip sel">Cramps</span><span class="chip">Headache</span><span class="chip">Bloating</span><span class="chip">Mood Changes</span><span class="chip sel">Fatigue</span><span class="chip">Back Pain</span><span class="chip">Breast Pain</span>
+        </div>
+      </div>
+      <div class="sec" style="padding-bottom:6px">
+        <div class="sec-head"><span class="sec-title">Ovulation</span><span class="sec-note">optional</span></div>
+        <div class="toggle-row">
+          <div class="tr-copy">
+            <span class="tr-ic"><svg class="ic"><use href="#i-drop"/></svg></span>
+            <div>No ovulation logged<small>Usually around 24 Dec, from your recent cycles</small></div>
+          </div>
+          <span class="switch off"></span>
+        </div>
+      </div>
+    </div>
+    <div class="sheet-foot">
+      <div class="unsaved"><span class="u"><i></i>Unsaved changes · Flow and Symptoms</span><span>Mood saved</span></div>
+      <div class="btn">Save day</div>
+    </div>
+  </div>
+</section>
+
+<!-- 6. SETTINGS -->
+<section class="screen" id="s-settings">
+  <div class="content" style="padding-top:24px">
+    <h1 class="page-title">Settings</h1>
+    <p class="sub">Your preferences and your data</p>
+    <div class="group-label"><span class="eyebrow">PREFERENCES</span></div>
+    <div class="group">
+      <div class="srow"><svg class="ic"><use href="#i-bell"/></svg><div class="txt"><b>Notifications</b><span>Set up reminders, privacy and tone</span></div><svg class="ic chev"><use href="#i-chevR"/></svg></div>
+      <div class="srow"><svg class="ic"><use href="#i-moon"/></svg><div class="txt"><b>Dark mode</b><span>Easier on the eyes at night</span></div><span class="switch off"></span></div>
+    </div>
+    <div class="group-label"><span class="eyebrow">PRIVACY</span></div>
+    <div class="group">
+      <div class="srow"><svg class="ic"><use href="#i-lock"/></svg><div class="txt"><b>Private calendar</b><span>PIN-protected personal log</span></div><svg class="ic chev"><use href="#i-chevR"/></svg></div>
+    </div>
+    <div class="group-label"><span class="eyebrow">BACKUP &amp; RESTORE</span><span class="meta" style="font-size:9.5px">Local only</span></div>
+    <div class="group">
+      <div class="srow"><svg class="ic"><use href="#i-refresh"/></svg><div class="txt"><b>Auto backup</b><span>Automatically create backups</span></div><span class="switch"></span></div>
+      <div class="srow"><svg class="ic"><use href="#i-harddrive"/></svg><div class="txt"><b>Create backup</b><span>Save a copy on this device</span></div><svg class="ic chev"><use href="#i-chevR"/></svg></div>
+      <div class="srow"><svg class="ic"><use href="#i-export"/></svg><div class="txt"><b>Export backup</b><span>Save a JSON copy of your data</span></div><svg class="ic chev"><use href="#i-chevR"/></svg></div>
+      <div class="srow"><svg class="ic"><use href="#i-import"/></svg><div class="txt"><b>Import backup</b><span>Restore from a backup file</span></div><svg class="ic chev"><use href="#i-chevR"/></svg></div>
+    </div>
+    <div class="privacy-note">
+      <svg class="ic"><use href="#i-leaf"/></svg>
+      <p>Everything stays on this device. No account, no cloud, no one else reading over your shoulder.</p>
+    </div>
+  </div>
+  <nav class="tabbar">
+    <div class="tab"><svg class="ic"><use href="#i-calendar"/></svg><span>Calendar</span><span class="dot"></span></div>
+    <div class="tab"><svg class="ic"><use href="#i-pulse"/></svg><span>Overview</span><span class="dot"></span></div>
+    <div class="tab"><svg class="ic"><use href="#i-insights"/></svg><span>Insights</span><span class="dot"></span></div>
+    <div class="tab active"><svg class="ic"><use href="#i-sliders"/></svg><span>Settings</span><span class="dot"></span></div>
+    <div class="home"></div>
+  </nav>
+</section>
+
+<!-- 7. PRIVATE LOCKED -->
+<section class="screen" id="s-private">
+  <div class="private-wrap">
+    <div class="private-top"><div class="x-btn"><svg class="ic"><use href="#i-x"/></svg></div></div>
+    <div class="private-art">
+      <div class="ring r1"></div><div class="ring r2"></div><div class="ring r3"></div><i class="dot"></i>
+      <svg class="ic lock"><use href="#i-lock"/></svg>
+    </div>
+    <h1>Private calendar</h1>
+    <p class="copy">Enter your PIN to open the private calendar.</p>
+    <div class="pin-form">
+      <div class="field-label" style="text-align:left">PIN</div>
+      <div class="field"><span class="dots" style="margin-left:0"><i></i><i></i><i></i><i></i></span></div>
+      <div class="btn" style="margin-top:12px">Unlock</div>
+      <div class="forgot">Forgot PIN?</div>
+    </div>
+    <p class="private-fine">This PIN locks the screen; it does not encrypt the database. Forgetting it resets by deleting every private calendar entry — existing backup files are not changed.</p>
+  </div>
+</section>
+
+<!-- 8. CALENDAR DARK -->
+<section class="screen dark cal-tight" id="s-calendar-dark">
+  <div class="content">
+    <div class="diary-date">Tuesday, 15 December</div>
+    <h1 class="page-title">Your cycle</h1>
+    <p class="sub">Tap a day to make a note</p>
+    <div class="card cal-card">
+      <div class="cal-head">
+        <div class="nav-btn"><svg class="ic sm"><use href="#i-chevL"/></svg></div>
+        <div class="cal-month">December 2026</div>
+        <div class="nav-btn"><svg class="ic sm"><use href="#i-chevR"/></svg></div>
+      </div>
+      <div class="cal-week"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span></div>
+      <div class="cal-grid">
+        <div></div><div class="day"><span class="disc">1</span><i class="marker"></i></div><div class="day"><span class="disc">2</span><i class="marker"></i></div><div class="day"><span class="disc">3</span><i class="marker"></i></div><div class="day"><span class="disc">4</span></div><div class="day"><span class="disc">5</span><i class="marker"></i></div><div class="day"><span class="disc">6</span><i class="marker"></i></div>
+        <div class="day"><span class="disc">7</span><i class="marker"></i></div><div class="day"><span class="disc">8</span><i class="marker"></i></div><div class="day"><span class="disc">9</span><i class="marker"></i></div><div class="day period"><span class="disc">10</span></div><div class="day period"><span class="disc">11</span></div><div class="day period"><span class="disc">12</span></div><div class="day period"><span class="disc">13</span></div>
+        <div class="day period"><span class="disc">14</span></div><div class="day period today"><span class="disc">15</span></div><div class="day future"><span class="disc">16</span><i class="marker"></i></div><div class="day future"><span class="disc">17</span><i class="marker"></i></div><div class="day future"><span class="disc">18</span><i class="marker"></i></div><div class="day future"><span class="disc">19</span></div><div class="day fertile"><span class="disc">20</span></div>
+        <div class="day fertile"><span class="disc">21</span></div><div class="day fertile"><span class="disc">22</span></div><div class="day fertile"><span class="disc">23</span></div><div class="day fertile"><span class="disc">24</span><i class="marker"></i></div><div class="day fertile"><span class="disc">25</span></div><div class="day future"><span class="disc">26</span></div><div class="day future"><span class="disc">27</span></div>
+        <div class="day future"><span class="disc">28</span></div><div class="day future"><span class="disc">29</span></div><div class="day future"><span class="disc">30</span></div><div class="day future"><span class="disc">31</span></div><div></div><div></div><div></div>
+      </div>
+      <div class="cal-legend">
+        <span class="lg"><i class="clay"></i>Period</span>
+        <span class="lg"><i class="logged"></i>No Period</span>
+        <span class="lg"><i class="ring-clay"></i>Predicted</span>
+        <span class="lg"><i class="euc"></i>Ovulation</span>
+        <span class="lg"><i class="fertile"></i>Fertile</span>
+        <span class="lg"><i class="ring-ink"></i>Today</span>
+      </div>
+    </div>
+    <div class="section-head" style="margin-top:14px"><span class="eyebrow">PERIOD ESTIMATES</span><span class="meta">Next 3</span></div>
+    <div class="rows">
+      <div class="rowline"><span class="date">6 January</span><span class="in">in 22 days</span></div>
+      <div class="rowline"><span class="date">3 February</span><span class="in">in 50 days</span></div>
+      <div class="rowline"><span class="date">5 March</span><span class="in">in 80 days</span></div>
+    </div>
+    <p class="footnote italic" style="margin-top:5px">From your last four cycles. Predicted spans use the median of your last 4 periods (5 days).</p>
+    <div class="section-head" style="margin-top:11px"><span class="eyebrow" style="color:var(--euc)">FERTILITY FORECAST</span><span class="meta">Wellness estimate</span></div>
+    <div class="rows">
+      <div class="rowline frow"><span class="date">Last recorded ovulation</span><span class="in euc">25 Nov</span></div>
+      <div class="rowline frow"><span class="date">Ovulation expected</span><span class="in euc">24 Dec · in 9 days</span></div>
+      <div class="rowline frow" style="border-bottom:none"><span class="date">Fertile window</span><span class="in euc">19–25 Dec</span></div>
+    </div>
+    <p class="footnote" style="margin-top:2px">Personalized from your recorded cycles · wellness estimate, not a contraceptive method.</p>
+  </div>
+  <nav class="tabbar">
+    <div class="tab active"><svg class="ic"><use href="#i-calendar"/></svg><span>Calendar</span><span class="dot"></span></div>
+    <div class="tab"><svg class="ic"><use href="#i-pulse"/></svg><span>Overview</span><span class="dot"></span></div>
+    <div class="tab"><svg class="ic"><use href="#i-insights"/></svg><span>Insights</span><span class="dot"></span></div>
+    <div class="tab"><svg class="ic"><use href="#i-sliders"/></svg><span>Settings</span><span class="dot"></span></div>
+    <div class="home"></div>
+  </nav>
+</section>
+</div>
+
+<!-- ============================================================ BRAND BOARD -->
+<section id="brand">
+  <div class="brand-top">
+    <div>
+      <div class="kanji" style="font-size:11px;letter-spacing:.18em;font-weight:600;color:var(--clay-deep)">PRIVATECYCLE · DESIGN DIRECTION 01</div>
+      <h1>Paper Almanac</h1>
+    </div>
+    <p class="desc">A warm, private notebook for your cycle. One mark, one serif, one clay accent — borrowed from tide tables and paper diaries rather than dashboards or default templates.</p>
+  </div>
+
+  <div class="brand-grid">
+    <div class="panel">
+      <div class="eyebrow">01 · THE MARK &amp; WORDMARK</div>
+      <div class="logo-row">
+        <div class="logo-big"><svg viewBox="0 0 64 64"><use href="#mark"/></svg><span class="word">Private<em>Cycle</em></span></div>
+      </div>
+      <p style="font-size:11.5px;line-height:1.6;color:var(--ink2);margin-top:20px;max-width:520px">Two tide arcs and a single clay dot at the waterline — the in-app mark used on the onboarding header, the private gate illustration and quiet brand moments. A serif wordmark with an italic "Cycle" keeps the tone human and hand-set, never clinical.</p>
+      <p style="font-size:11px;line-height:1.6;color:var(--ink3);margin-top:12px;max-width:520px">Launcher icons — production and nightly — are not part of this redesign and stay exactly as they are.</p>
+    </div>
+    <div class="panel">
+      <div class="eyebrow">02 · PALETTE</div>
+      <div class="swatches" style="grid-template-columns:repeat(4,1fr);margin-top:0">
+        <div class="swatch"><div class="chipc" style="background:#F5EFE4"></div><b>Oat</b><span>#F5EFE4 · canvas</span></div>
+        <div class="swatch"><div class="chipc" style="background:#FCF8F0"></div><b>Cream</b><span>#FCF8F0 · surfaces</span></div>
+        <div class="swatch"><div class="chipc" style="background:#2B2622"></div><b>Ink</b><span>#2B2622 · text</span></div>
+        <div class="swatch"><div class="chipc" style="background:#B15A4B"></div><b>Clay</b><span>#B15A4B · period &amp; action</span></div>
+        <div class="swatch"><div class="chipc" style="background:#5C827B"></div><b>Eucalyptus</b><span>#5C827B · fertile window</span></div>
+        <div class="swatch"><div class="chipc" style="background:#7F906D"></div><b>Sage</b><span>#7F906D · follicular</span></div>
+        <div class="swatch"><div class="chipc" style="background:#BD8C4D"></div><b>Honey</b><span>#BD8C4D · luteal</span></div>
+        <div class="swatch"><div class="chipc" style="background:#F1DDD5"></div><b>Clay wash</b><span>#F1DDD5 · selected</span></div>
+      </div>
+      <p style="font-size:11.5px;line-height:1.6;color:var(--ink2);margin-top:20px">Warm paper replaces cold white. Clay is the single brand accent and means one thing: the period and the one primary action. Every other colour is data, never decoration.</p>
+    </div>
+  </div>
+
+  <div class="brand-grid">
+    <div class="panel type-spec">
+      <div class="eyebrow">03 · TYPOGRAPHY</div>
+      <div class="line1">Find your own rhythm.</div>
+      <div class="line2">Tuesday, 15 December — a small note is enough.</div>
+      <div class="nums">
+        <div>29<small>DAYS · AVERAGE CYCLE</small></div>
+        <div>85%<small>CRAMPS · MENSTRUAL</small></div>
+        <div>4.0<small>MOOD · FERTILE WINDOW</small></div>
+      </div>
+      <p class="line3"><b style="font-weight:600;color:var(--ink)">Fraunces</b> speaks — titles, dates, numbers, small italic asides. <b style="font-weight:600;color:var(--ink)">DM Sans</b> explains — body, buttons, labels. Medium weights only; no 800-black shouting. Eyebrows appear at most once per section, never with a coloured dot.</p>
+    </div>
+    <div class="panel">
+      <div class="eyebrow">04 · ICONOGRAPHY &amp; FACES</div>
+      <div class="icon-grid">
+        <div class="icon-cell"><svg class="ic"><use href="#i-calendar"/></svg><span>Calendar</span></div>
+        <div class="icon-cell"><svg class="ic"><use href="#i-pulse"/></svg><span>Overview</span></div>
+        <div class="icon-cell"><svg class="ic"><use href="#i-insights"/></svg><span>Insights</span></div>
+        <div class="icon-cell"><svg class="ic"><use href="#i-sliders"/></svg><span>Settings</span></div>
+        <div class="icon-cell"><svg class="ic"><use href="#i-lock"/></svg><span>Private</span></div>
+        <div class="icon-cell"><svg class="ic"><use href="#i-bell"/></svg><span>Reminders</span></div>
+        <div class="icon-cell"><svg class="ic"><use href="#i-moon"/></svg><span>Night</span></div>
+        <div class="icon-cell"><svg class="ic"><use href="#i-export"/></svg><span>Export</span></div>
+        <div class="icon-cell"><svg class="ic"><use href="#i-import"/></svg><span>Import</span></div>
+        <div class="icon-cell"><svg class="ic"><use href="#i-leaf"/></svg><span>Privacy</span></div>
+        <div class="icon-cell"><svg class="ic"><use href="#i-flame"/></svg><span>Warmth</span></div>
+        <div class="icon-cell"><svg class="ic"><use href="#i-bowl"/></svg><span>Nourish</span></div>
+        <div class="icon-cell"><svg class="ic"><use href="#i-walk"/></svg><span>Move</span></div>
+        <div class="icon-cell"><svg class="ic"><use href="#i-drop"/></svg><span>Flow</span></div>
+        <div class="icon-cell"><svg class="ic"><use href="#i-pen"/></svg><span>Note</span></div>
+        <div class="icon-cell"><svg class="ic"><use href="#i-shield"/></svg><span>Local</span></div>
+        <div class="icon-cell"><svg class="ic"><use href="#i-heart"/></svg><span>Care</span></div>
+        <div class="icon-cell"><svg class="ic"><use href="#i-trash"/></svg><span>Clear</span></div>
+      </div>
+      <div style="display:flex;align-items:center;gap:18px;margin-top:18px;padding-top:16px;border-top:1px solid var(--line)">
+        <div class="faces-row" style="margin:0">
+          <div class="face-circle" style="width:38px;height:38px"><svg style="width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round"><use href="#f-rough"/></svg></div>
+          <div class="face-circle" style="width:38px;height:38px"><svg style="width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round"><use href="#f-low"/></svg></div>
+          <div class="face-circle" style="width:38px;height:38px"><svg style="width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round"><use href="#f-okay"/></svg></div>
+          <div class="face-circle" style="width:38px;height:38px;background:var(--clay-soft);border-color:var(--clay);color:var(--clay-deep)"><svg style="width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round"><use href="#f-good"/></svg></div>
+          <div class="face-circle" style="width:38px;height:38px"><svg style="width:24px;height:24px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round"><use href="#f-great"/></svg></div>
+        </div>
+        <p style="font-size:11px;line-height:1.5;color:var(--ink2)">Custom line faces replace emoji — <span style="color:var(--ink3)">Rough · Low · Okay · Good · Great</span>. One 1.5px rounded stroke everywhere.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="brand-grid">
+    <div class="panel">
+      <div class="eyebrow">05 · COMPONENTS</div>
+      <div class="comp-row">
+        <div class="btn small">Save day <svg class="ic" style="width:15px;height:15px"><use href="#i-arrowR"/></svg></div>
+        <div class="btn ghost small">Back</div>
+        <span class="chip sel" style="padding:7px 14px;font-size:11px">Light</span>
+        <span class="chip" style="padding:7px 14px;font-size:11px">Medium</span>
+        <span class="chip" style="padding:7px 14px;font-size:11px">Heavy</span>
+        <span class="switch"></span>
+        <span class="switch off"></span>
+      </div>
+      <div class="demo-cells">
+        <div class="demo-day dd-period">10</div>
+        <div class="demo-day dd-fertile">22</div>
+        <div class="demo-day dd-pred">6</div>
+        <div class="demo-day dd-today" style="background:var(--clay);color:#FCF8F0">15</div>
+        <div style="margin-left:8px;display:flex;gap:14px;align-items:center">
+          <span class="lg"><i class="clay"></i>Period</span>
+          <span class="lg"><i class="ring-clay"></i>Predicted</span>
+          <span class="lg"><i class="euc"></i>Fertile</span>
+          <span class="lg"><i class="ring-ink"></i>Today</span>
+        </div>
+      </div>
+      <p style="font-size:11px;line-height:1.5;color:var(--ink2);margin-top:16px">Pill buttons in clay only for the one action on screen. Hairline-outlined chips and toggles elsewhere. Cards are flat cream paper with a 1px warm hairline — no drop shadows.</p>
+    </div>
+    <div class="panel">
+      <div class="eyebrow">06 · RULES WE KEEP</div>
+      <div class="principles" style="grid-template-columns:1fr 1fr 1fr;gap:20px">
+        <div class="principle"><b>Paper, not glass.</b><span>Oat canvas, cream cards, hairline borders. No glows, no gradients, no floating glass tiles.</span></div>
+        <div class="principle"><b>Colour means data.</b><span>Clay = period and action. Eucalyptus = fertile. Sage = follicular. Honey = luteal. Nothing else gets a colour.</span></div>
+        <div class="principle"><b>Serif speaks.</b><span>Titles, dates and numbers are Fraunces. Everything you tap reads in DM Sans. Quiet always beats loud.</span></div>
+      </div>
+      <p style="font-family:'Fraunces',Georgia,serif;font-style:italic;font-size:14px;line-height:1.5;color:var(--ink2);margin-top:20px;padding-top:16px;border-top:1px solid var(--line)">"Like a well-kept paper diary: warm in the hand, calm on the page, and entirely your own."</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ CONTACT SHEET -->
+<section id="board">
+  <div class="board-head">
+    <div>
+      <div class="kicker">PRIVATECYCLE · MOCKUPS · LIGHT &amp; DARK</div>
+      <h1>Paper Almanac — screens</h1>
+    </div>
+    <p class="desc">Static design mockups for review only — no app code changed. Real typefaces (Fraunces + DM Sans), final palette and components. Screens are 390 × 844.</p>
+  </div>
+  <div class="board-grid" id="board-grid"></div>
+</section>
+
+<!-- ============================================================ DARK BOARD -->
+<section id="dark-board">
+  <div class="board-head">
+    <div>
+      <div class="kicker" style="color:#8F4437">PRIVATECYCLE · NIGHT MODE · LAMPLIT PAPER</div>
+      <h1>After dark, still warm.</h1>
+    </div>
+    <p class="desc">Dark mode is designed first-class, not inverted: warm near-black paper, layered surfaces lit from above, cream text without glare, and accents that soften at night. Screens are 390 × 844.</p>
+  </div>
+  <div class="board-grid" id="dark-grid"></div>
+</section>
+
+<script>
+const items = [
+  ['s-onboarding','Onboarding','01 · FIRST RUN',false],
+  ['s-calendar','Calendar','02 · CALENDAR',false],
+  ['s-overview','Overview','03 · OVERVIEW',false],
+  ['s-insights','Insights','04 · INSIGHTS',false],
+  ['s-sheet','Day entry','05 · QUICK LOG',false],
+  ['s-settings','Settings','06 · SETTINGS',false],
+  ['s-private','Private space','07 · LOCKED',false],
+  ['s-calendar-dark','Calendar — dark','08 · DARK',true],
+];
+const grid = document.getElementById('board-grid');
+for (const [id, title, tag, dark] of items) {
+  const src = document.getElementById(id);
+  const wrap = document.createElement('div');
+  wrap.className = 'phone-wrap';
+  wrap.innerHTML = '<div class="phone-label"><b>'+title+'</b><span>'+tag+'</span></div>';
+  const shot = document.createElement('div');
+  shot.className = 'phone-shot' + (dark ? ' dark-frame' : '');
+  const clone = src.cloneNode(true);
+  clone.removeAttribute('id');
+  shot.appendChild(clone);
+  wrap.appendChild(shot);
+  grid.appendChild(wrap);
+}
+
+const darkItems = [
+  ['s-onboarding','Onboarding','NIGHT · 01'],
+  ['s-calendar','Calendar','NIGHT · 02'],
+  ['s-overview','Overview','NIGHT · 03'],
+  ['s-insights','Insights','NIGHT · 04'],
+  ['s-sheet','Day entry','NIGHT · 05'],
+  ['s-settings','Settings','NIGHT · 06'],
+  ['s-private','Private space','NIGHT · 07'],
+];
+const darkGrid = document.getElementById('dark-grid');
+for (const [id, title, tag] of darkItems) {
+  const src = document.getElementById(id);
+  const wrap = document.createElement('div');
+  wrap.className = 'phone-wrap';
+  wrap.innerHTML = '<div class="phone-label"><b>'+title+'</b><span>'+tag+'</span></div>';
+  const shot = document.createElement('div');
+  shot.className = 'phone-shot dark-frame';
+  const clone = src.cloneNode(true);
+  clone.removeAttribute('id');
+  clone.classList.add('dark');
+  if (id === 's-sheet') clone.classList.add('dark-sheet');
+  shot.appendChild(clone);
+  wrap.appendChild(shot);
+  darkGrid.appendChild(wrap);
+}
+
+const panelWrap = document.createElement('div');
+panelWrap.className = 'phone-wrap';
+panelWrap.innerHTML = '<div class="phone-label"><b>Night palette</b><span>TOKENS</span></div>' +
+  '<div class="night-panel">' +
+    '<div class="eyebrow">NIGHT PALETTE</div>' +
+    '<h3>After dark,<br>still warm.</h3>' +
+    '<p>Nothing is pure black or pure white. Surfaces step up by tone, the top edge catches a little light, and colour is softened for evening.</p>' +
+    '<div class="night-swatches">' +
+      '<div class="night-swatch"><i style="background:#181410"></i><div><b>Ember black</b><span>#181410 · canvas</span></div></div>' +
+      '<div class="night-swatch"><i style="background:#221D18"></i><div><b>Smoked paper</b><span>#221D18 · cards</span></div></div>' +
+      '<div class="night-swatch"><i style="background:#2A241E"></i><div><b>Raised tone</b><span>#2A241E · inset</span></div></div>' +
+      '<div class="night-swatch"><i style="background:#F2E9DC"></i><div><b>Oat cream</b><span>#F2E9DC · text</span></div></div>' +
+      '<div class="night-swatch"><i style="background:#CC8672"></i><div><b>Soft clay</b><span>#CC8672 · period</span></div></div>' +
+      '<div class="night-swatch"><i style="background:#84ACA2"></i><div><b>Eucalyptus</b><span>#84ACA2 · fertile</span></div></div>' +
+      '<div class="night-swatch"><i style="background:#A0B18C"></i><div><b>Sage</b><span>#A0B18C · follicular</span></div></div>' +
+      '<div class="night-swatch"><i style="background:#D8A86B"></i><div><b>Honey</b><span>#D8A86B · luteal</span></div></div>' +
+    '</div>' +
+    '<div class="night-rules">' +
+      '<div class="night-rule"><svg class="ic"><use href="#i-moon"/></svg><div><b>Paper, not OLED gloss</b><span>Ember black canvas with a slow warm gradient — calmer in bed than cold grey or pure #000.</span></div></div>' +
+      '<div class="night-rule"><svg class="ic"><use href="#i-sun"/></svg><div><b>Light from above</b><span>Cards carry a 1px cream inner highlight and soft shadow; elevation reads through tone, never glare.</span></div></div>' +
+      '<div class="night-rule"><svg class="ic"><use href="#i-drop"/></svg><div><b>Accents soften, ink deepens</b><span>Clay stays terracotta rather than neon; filled period discs and buttons use deep espresso text.</span></div></div>' +
+      '<div class="night-rule"><svg class="ic"><use href="#i-leaf"/></svg><div><b>Phases stay legible</b><span>Eucalyptus, sage and honey are lifted in lightness to hold contrast on smoked paper.</span></div></div>' +
+    '</div>' +
+    '<div class="quote">"Like reading by a low lamp: warm pages, soft ink, nothing bright enough to wake you."</div>' +
+  '</div>';
+darkGrid.appendChild(panelWrap);
+</script>
+</body>
+</html>
