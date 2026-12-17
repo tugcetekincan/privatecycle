@@ -17,6 +17,7 @@ export const SYMPTOMS: SymptomOption[] = [
   { id: 'fatigue', label: 'Fatigue', icon: '😴' },
   { id: 'backache', label: 'Back Pain', icon: '😖' },
   { id: 'breastache', label: 'Breast Pain', icon: '🤱' },
+  { id: 'craving', label: 'Cravings', icon: '🍫' },
 ];
 
 const SYMPTOMS_BY_ID = new Map(SYMPTOMS.map((symptom) => [symptom.id, symptom]));

@@ -40,6 +40,7 @@ const SYMPTOM_POOL = [
   'fatigue',
   'backache',
   'breastache',
+  'craving',
 ] as const;
 
 const MOOD_TAG_POOL = [

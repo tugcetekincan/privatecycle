@@ -151,6 +151,7 @@ const SYMPTOM_TIPS: Record<string, string> = {
   fatigue: 'Protect your sleep tonight and keep meals steady today.',
   backache: 'Warmth and gentle stretching may ease your lower back.',
   breastache: 'A supportive bra and less caffeine may help today.',
+  craving: 'Keep a few satisfying snacks nearby and pair them with protein or fiber.',
 };
 
 const MOOD_TIPS: Record<string, string> = {

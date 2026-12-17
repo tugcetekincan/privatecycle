@@ -79,6 +79,7 @@ const SYMPTOM_TIPS: Record<string, string> = {
   fatigue: 'Protect sleep and keep meals steady when energy dips.',
   backache: 'Warmth and stretching may ease lower-back tension.',
   breastache: 'A supportive bra and less caffeine may help.',
+  craving: 'Keep satisfying snacks nearby and pair them with protein or fiber.',
 };
 
 /** Display plurals that differ from the catalog label. */
@@ -96,6 +97,7 @@ const DAY_NOUNS: Record<string, string> = {
   fatigue: 'fatigue days',
   backache: 'back-pain days',
   breastache: 'breast-pain days',
+  craving: 'craving days',
 };
 
 const DEFAULT_TIP = 'Keep logging to see whether this pattern holds next cycle.';
