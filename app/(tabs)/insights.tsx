@@ -1095,7 +1095,7 @@ const createStyles = (theme: any) =>
       borderRadius: 999,
       alignItems: 'center',
       justifyContent: 'center',
-      backgroundColor: 'transparent',
+      backgroundColor: theme.colors.surface,
     },
     phaseTabSelected: {
       backgroundColor: theme.colors.primary,

@@ -1002,45 +1002,47 @@ export default function CalendarTab() {
           style={[styles.dayCell, hasData && styles.clickableDay]}
           onPress={() => handleDayPress(dayDate, { lastPeriodStart: lastPeriodMode })}
           activeOpacity={0.7}>
-          <View
-            style={[
-              styles.dayInner,
-              isPredicted && styles.predictedDay,
-              isFertile && styles.fertileWindowDay,
-              isPeriod && styles.periodDay,
-            ]}>
+          <View style={styles.dayDiscWrap}>
             {isToday && (
               <View testID={`calendar-today-${dayKey}`} style={styles.todayMarker} />
             )}
-            <Text
+            <View
               style={[
-                styles.dayText,
-                isPeriod && styles.periodText,
-                isNoPeriod && styles.noPeriodText,
-                isPredicted && styles.predictedText,
-                isFertile && !isPeriod && styles.fertileText,
-                isToday && !isPeriod && styles.todayText,
+                styles.dayInner,
+                isPredicted && styles.predictedDay,
+                isFertile && styles.fertileWindowDay,
+                isPeriod && styles.periodDay,
               ]}>
-              {day}
-            </Text>
-            {isOvulation && (
-              <View
-                testID={`calendar-ovulation-recorded-${dayKey}`}
-                style={styles.ovulationDot}
-              />
-            )}
-            {isPredictedOvulation && (
-              <View
-                testID={`calendar-ovulation-predicted-${dayKey}`}
-                style={[styles.ovulationDot, styles.ovulationDotPredicted]}
-              />
-            )}
-            {isNoPeriod && !isFertile && !isOvulation && (
-              <View
-                testID={`calendar-day-mark-${dayKey}`}
-                style={styles.noPeriodDot}
-              />
-            )}
+              <Text
+                style={[
+                  styles.dayText,
+                  isPeriod && styles.periodText,
+                  isNoPeriod && styles.noPeriodText,
+                  isPredicted && styles.predictedText,
+                  isFertile && !isPeriod && styles.fertileText,
+                  isToday && !isPeriod && styles.todayText,
+                ]}>
+                {day}
+              </Text>
+              {isOvulation && (
+                <View
+                  testID={`calendar-ovulation-recorded-${dayKey}`}
+                  style={styles.ovulationDot}
+                />
+              )}
+              {isPredictedOvulation && (
+                <View
+                  testID={`calendar-ovulation-predicted-${dayKey}`}
+                  style={[styles.ovulationDot, styles.ovulationDotPredicted]}
+                />
+              )}
+              {isNoPeriod && !isFertile && !isOvulation && (
+                <View
+                  testID={`calendar-day-mark-${dayKey}`}
+                  style={styles.noPeriodDot}
+                />
+              )}
+            </View>
           </View>
         </DayComponent>
       );
@@ -1811,6 +1813,13 @@ const createStyles = (theme: any) => StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
   },
+  dayDiscWrap: {
+    width: 41,
+    height: 41,
+    justifyContent: 'center',
+    alignItems: 'center',
+    position: 'relative',
+  },
   dayInner: {
     width: 35,
     height: 35,
@@ -1818,7 +1827,11 @@ const createStyles = (theme: any) => StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     position: 'relative',
-    overflow: 'visible',
+    // Keep an opaque base background and clipping: on Android (Fabric) a view
+    // that starts transparent and later gets an opaque background can lose its
+    // borderRadius, drawing squares. The today ring is a sibling outside this.
+    backgroundColor: theme.colors.surface,
+    overflow: 'hidden',
   },
   dayText: {
     fontFamily: 'DMSans_500Medium',
@@ -1828,8 +1841,8 @@ const createStyles = (theme: any) => StyleSheet.create({
   },
   todayMarker: {
     position: 'absolute',
-    top: -3,
-    left: -3,
+    top: 0,
+    left: 0,
     width: 41,
     height: 41,
     borderRadius: 20.5,
@@ -1867,7 +1880,7 @@ const createStyles = (theme: any) => StyleSheet.create({
     opacity: 0.8,
   },
   predictedDay: {
-    backgroundColor: 'transparent',
+    backgroundColor: theme.colors.surface,
     borderWidth: 1.3,
     borderColor: theme.colors.primary,
   },
@@ -1934,7 +1947,7 @@ const createStyles = (theme: any) => StyleSheet.create({
     borderRadius: 16,
     borderWidth: 1,
     borderColor: theme.colors.border,
-    backgroundColor: 'transparent',
+    backgroundColor: theme.colors.surface,
   },
   ovulationButtonActive: {
     backgroundColor: theme.colors.tealSoft,
@@ -2131,7 +2144,7 @@ const createStyles = (theme: any) => StyleSheet.create({
     borderRadius: radii.pill,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'transparent',
+    backgroundColor: theme.colors.surface,
     borderWidth: 1,
     borderColor: theme.colors.border,
   },
@@ -2159,7 +2172,7 @@ const createStyles = (theme: any) => StyleSheet.create({
     minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: 'transparent',
+    backgroundColor: theme.colors.surface,
     paddingVertical: 8,
     paddingHorizontal: 12,
     borderRadius: radii.pill,

@@ -935,6 +935,8 @@ const createStyles = (theme: any) =>
       alignItems: 'center',
       justifyContent: 'center',
       position: 'relative',
+      backgroundColor: theme.colors.surface,
+      overflow: 'hidden',
     },
     loggedDay: {
       backgroundColor: theme.colors.primarySoft,
