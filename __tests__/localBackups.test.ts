@@ -6,9 +6,17 @@ import { MAX_BACKUP_BYTES } from '@/services/BackupValidation';
 import { DataService } from '@/services/DataService';
 import { PrivateAccessService } from '@/services/PrivateAccessService';
 
-jest.mock('@/services/DataService', () => ({
-  DataService: { getAllDailyData: jest.fn(), getIntimateData: jest.fn(), clearAllData: jest.fn() },
-}));
+jest.mock('@/services/DataService', () => {
+  const actual = jest.requireActual('@/services/DataService');
+  return {
+    DataService: {
+      getAllDailyData: jest.fn(),
+      getIntimateData: jest.fn(),
+      clearAllData: jest.fn(),
+    },
+    dayHasContent: actual.dayHasContent,
+  };
+});
 
 const fs = jest.mocked(FileSystem);
 const root = `${fs.documentDirectory}backups/`;

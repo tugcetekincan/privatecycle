@@ -5,14 +5,18 @@ import { DataService, DailyData, IntimateData } from '@/services/DataService';
 import { PrivateAccessService } from '@/services/PrivateAccessService';
 import { MAX_BACKUP_BYTES } from '@/services/BackupValidation';
 
-jest.mock('@/services/DataService', () => ({
-  DataService: {
-    getAllDailyData: jest.fn(),
-    getIntimateData: jest.fn(),
-    clearAllData: jest.fn(),
-    replaceAllData: jest.fn(),
-  },
-}));
+jest.mock('@/services/DataService', () => {
+  const actual = jest.requireActual('@/services/DataService');
+  return {
+    DataService: {
+      getAllDailyData: jest.fn(),
+      getIntimateData: jest.fn(),
+      clearAllData: jest.fn(),
+      replaceAllData: jest.fn(),
+    },
+    dayHasContent: actual.dayHasContent,
+  };
+});
 
 jest.mock('@/services/PrivateAccessService', () => ({
   PrivateAccessService: {
@@ -540,7 +544,7 @@ describe('BackupService', () => {
       const result = await BackupService.importBackup('file:///backup.json');
 
       expect(result.success).toBe(false);
-      expect(result.message).toMatch(/not valid JSON/i);
+      expect(result.message).toMatch(/valid PrivateCycle backup file/i);
       expect(mockedDataService.replaceAllData).not.toHaveBeenCalled();
     });
 
@@ -554,7 +558,7 @@ describe('BackupService', () => {
       const result = await BackupService.importBackup('file:///backup.json');
 
       expect(result.success).toBe(false);
-      expect(result.message).toMatch(/invalid backup/i);
+      expect(result.message).toMatch(/valid PrivateCycle backup file/i);
       expect(mockedDataService.replaceAllData).not.toHaveBeenCalled();
     });
   });

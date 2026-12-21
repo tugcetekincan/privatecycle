@@ -35,6 +35,13 @@ const mockFileSystem = {
   readAsStringAsync: jest.fn(async () => ''),
   readDirectoryAsync: jest.fn(async () => []),
   deleteAsync: jest.fn(async () => undefined),
+  Directory: {
+    pickDirectoryAsync: jest.fn(async () => {
+      throw Object.assign(new Error('File picking was cancelled'), {
+        code: 'ERR_PICKER_CANCELLED',
+      });
+    }),
+  },
 };
 
 // The classic API lives behind the `legacy` entry point since SDK 54; both

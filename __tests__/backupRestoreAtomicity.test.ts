@@ -15,6 +15,7 @@ class FakeDatabase {
   intimate = new Map<string, unknown[]>();
   failDailyInsertAt: number | null = null;
   failIntimateInsertAt: number | null = null;
+  failReads = false;
   transactions = 0;
 
   async execAsync(): Promise<void> {
@@ -29,6 +30,7 @@ class FakeDatabase {
   }
 
   async getAllAsync(): Promise<unknown[]> {
+    if (this.failReads) throw new Error('simulated read failure');
     return [];
   }
 
@@ -183,6 +185,25 @@ describe('DataService.replaceAllData', () => {
     expect([...fake.daily.keys()]).toEqual(['2025-12-31']);
     expect([...fake.intimate.keys()]).toEqual(['2025-12-31']);
     expect(fake.transactions).toBe(1);
+  });
+
+  it('keeps default empty fallbacks but rejects strict reads after a SQLite read failure', async () => {
+    const fake = new FakeDatabase();
+    fake.failReads = true;
+    const service = createService(fake);
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      await expect(service.getAllDailyData()).resolves.toEqual({});
+      await expect(service.getAllDailyData({ strict: true })).rejects.toThrow(
+        'simulated read failure'
+      );
+      await expect(service.getIntimateData()).resolves.toEqual({});
+      await expect(service.getIntimateData({ strict: true })).rejects.toThrow(
+        'simulated read failure'
+      );
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 
   it('restores the original cycle and private rows when a private write fails', async () => {

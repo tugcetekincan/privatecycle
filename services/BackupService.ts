@@ -3,7 +3,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as DocumentPicker from 'expo-document-picker';
 import * as Sharing from 'expo-sharing';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { DataService, DailyData, IntimateData } from './DataService';
+import { DataService, DailyData, IntimateData, dayHasContent } from './DataService';
 import { PrivateAccessService } from './PrivateAccessService';
 import {
   clearLocalBackups,
@@ -18,6 +18,11 @@ import {
   MAX_BACKUP_BYTES,
   validateBackupPayload,
 } from './BackupValidation';
+import { backupMatchesCurrentData } from './BackupFreshness';
+import {
+  pickBackupDirectory,
+  writeBackupFileToDirectory,
+} from './BackupDestination';
 
 export interface BackupData {
   version: string;
@@ -46,6 +51,36 @@ export interface BackupSettings {
   keepLocalBackups: number;
   lastBackupTime: number | null;
 }
+
+export type BackupSaveResult =
+  | { status: 'cancelled' }
+  | {
+      status: 'saved';
+      filename: string;
+      reused: boolean;
+      destination: 'file' | 'download';
+    }
+  | { status: 'error'; message: string };
+
+export interface BackupFilePreview {
+  backupData: BackupData;
+  /** Actual entries in data.dailyData, not metadata.totalDays. */
+  trackedDays: number;
+  timestamp: number;
+  /** True when data.intimateData is present (even if it is empty). */
+  hasPrivateSection: boolean;
+  privateDays: number;
+}
+
+export type BackupPreviewResult =
+  | { status: 'cancelled' }
+  | { status: 'error'; message: string }
+  | { status: 'ready'; preview: BackupFilePreview };
+
+type BackupFileLoadResult =
+  | { status: 'cancelled' }
+  | { status: 'error'; message: string }
+  | { status: 'ready'; backupData: BackupData };
 
 function normalizeSettings(value?: Partial<BackupSettings> | null): BackupSettings {
   const { autoBackupEnabled, autoBackupFrequency, keepLocalBackups, lastBackupTime } = value ?? {};
@@ -129,22 +164,29 @@ export class BackupService {
     });
   }
 
-  static async createBackup(): Promise<BackupData> {
+  static async createBackup(options: { strict?: boolean } = {}): Promise<BackupData> {
+    const strict = options.strict === true;
     try {
-      const dailyData = await DataService.getAllDailyData();
+      const dailyData = strict
+        ? await DataService.getAllDailyData({ strict: true })
+        : await DataService.getAllDailyData();
       const dates = Object.keys(dailyData).sort();
 
       // Private calendar data is opt-in and excluded by default. A failure to
-      // read the preference must not break normal cycle backups.
+      // read the preference must not break normal cycle backups. Strict manual
+      // exports fail instead of silently omitting private entries or opt-out.
       let intimateData: IntimateData | undefined;
       try {
         if (await PrivateAccessService.isBackupEnabled()) {
-          const loaded = await DataService.getIntimateData();
+          const loaded = strict
+            ? await DataService.getIntimateData({ strict: true })
+            : await DataService.getIntimateData();
           if (Object.keys(loaded).length > 0) {
             intimateData = loaded;
           }
         }
-      } catch {
+      } catch (error) {
+        if (strict) throw error;
         console.error('Error checking private backup preference');
       }
 
@@ -181,7 +223,11 @@ export class BackupService {
     return runLocal(() => this.saveLocalBackup(backupData, filename));
   }
 
-  private static async saveLocalBackup(backupData: BackupData, filename?: string): Promise<string> {
+  private static async saveLocalBackup(
+    backupData: BackupData,
+    filename?: string,
+    options: { prune?: boolean } = {}
+  ): Promise<string> {
     if (this.isWeb) throw new Error('Local backups are unavailable on web');
     const content = JSON.stringify(backupData, null, 2);
     if (this.getContentByteLength(content) > MAX_BACKUP_BYTES) throw new Error(this.tooLargeMessage());
@@ -191,18 +237,32 @@ export class BackupService {
     const settings = await this.readSettings();
     await this.saveBackupSettings({ ...settings, lastBackupTime: Date.now() });
 
+    if (options.prune !== false) await this.pruneLocalBackups(path);
+    return path;
+  }
+
+  private static async pruneLocalBackups(savedPath: string): Promise<void> {
     try {
+      const settings = await this.readSettings();
       const backups = await listLocalBackups();
       // Reserve one slot for this verified file even if the device clock went back.
-      if (!backups.some(backup => backup.path === path)) return path;
-      const previous = backups.filter(backup => backup.path !== path);
+      if (!backups.some(backup => backup.path === savedPath)) return;
+      const previous = backups.filter(backup => backup.path !== savedPath);
       for (const old of previous.slice(settings.keepLocalBackups - 1).reverse()) {
         await deleteLocalBackup(old.path);
       }
     } catch {
       // The backup is complete. A later successful save retries any excess.
     }
-    return path;
+  }
+
+  private static serializeBackupForSave(backupData: BackupData): string {
+    if (!this.validateBackupData(backupData)) throw new Error('Invalid backup data');
+    const content = JSON.stringify(backupData, null, 2);
+    if (this.getContentByteLength(content) > MAX_BACKUP_BYTES) {
+      throw new Error(this.tooLargeMessage());
+    }
+    return content;
   }
 
   static async exportBackup(shareOptions: { saveToDevice?: boolean; shareFile?: boolean } = { shareFile: true }): Promise<string> {
@@ -242,29 +302,218 @@ export class BackupService {
     }
   }
 
-  static async importBackup(filePath?: string): Promise<{ success: boolean; message: string; cancelled?: boolean; stats?: any }> {
+  /**
+   * One save action from Settings. On native the user picks only a destination
+   * folder; the newest verified in-app copy is reused when it matches current
+   * data and private opt-in, otherwise a fresh verified copy is generated.
+   * Nothing is written on cancellation, and destination files are never
+   * overwritten.
+   */
+  static async saveBackupToDestination(): Promise<BackupSaveResult> {
+    if (this.isWeb) {
+      try {
+        return await runLocal(async () => {
+          const backup = await this.createBackup({ strict: true });
+          const content = this.serializeBackupForSave(backup);
+          const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+          const filename = `cycle_backup_${timestamp}.json`;
+          this.downloadInBrowser(filename, content);
+          try {
+            const settings = await this.readSettings();
+            await this.saveBackupSettings({ ...settings, lastBackupTime: Date.now() });
+          } catch {
+            // The download was already triggered; preference persistence is best effort.
+          }
+          return {
+            status: 'saved' as const,
+            filename,
+            reused: false,
+            destination: 'download' as const,
+          };
+        });
+      } catch {
+        return { status: 'error', message: 'Couldn’t prepare the backup file. Try again.' };
+      }
+    }
+
+    const picked = await pickBackupDirectory();
+    if (picked.status === 'cancelled') return { status: 'cancelled' };
+    if (picked.status === 'error') {
+      return { status: 'error', message: 'Couldn’t open the folder picker. Try again.' };
+    }
+
+    try {
+      return await runLocal(async () => {
+        const current = await this.createBackup({ strict: true });
+        let content: string | null = null;
+        let filename: string | null = null;
+        let reused = false;
+        let savedPath: string | null = null;
+
+        try {
+          const backups = await listLocalBackups();
+          const newest = backups[0];
+          if (newest) {
+            const info = await FileSystem.getInfoAsync(newest.path);
+            const readableFile =
+              info.exists &&
+              info.isDirectory === false &&
+              typeof info.size === 'number' &&
+              Number.isSafeInteger(info.size) &&
+              info.size > 0 &&
+              info.size <= MAX_BACKUP_BYTES;
+            if (readableFile) {
+              const existingContent = await FileSystem.readAsStringAsync(newest.path);
+              if (this.getContentByteLength(existingContent) <= MAX_BACKUP_BYTES) {
+                let parsed: unknown = null;
+                try {
+                  parsed = JSON.parse(existingContent);
+                } catch {
+                  parsed = null;
+                }
+                if (
+                  parsed !== null &&
+                  this.validateBackupData(parsed) &&
+                  backupMatchesCurrentData(parsed, current)
+                ) {
+                  // Never forward the raw candidate bytes (duplicate keys, odd
+                  // formatting or prototype-shaped extras). Reserialize the
+                  // trusted current payload with the reused timestamp only.
+                  const trustedReuse: BackupData = {
+                    ...current,
+                    timestamp: parsed.timestamp,
+                  };
+                  content = this.serializeBackupForSave(trustedReuse);
+                  filename = newest.name;
+                  reused = true;
+                }
+              }
+            }
+          }
+        } catch {
+          content = null;
+          filename = null;
+          reused = false;
+        }
+
+        if (content === null || filename === null) {
+          const freshContent = this.serializeBackupForSave(current);
+          savedPath = await this.saveLocalBackup(current, undefined, { prune: false });
+          filename = this.basenameFromPath(savedPath);
+          content = freshContent;
+        }
+
+        const savedName = await writeBackupFileToDirectory(
+          picked.directory,
+          filename,
+          content
+        );
+        if (savedPath) await this.pruneLocalBackups(savedPath);
+        return {
+          status: 'saved' as const,
+          filename: savedName,
+          reused,
+          destination: 'file' as const,
+        };
+      });
+    } catch {
+      return { status: 'error', message: 'Couldn’t save the backup file. Try again.' };
+    }
+  }
+
+  private static basenameFromPath(path: string): string {
+    const clean = path.split(/[?#]/)[0];
+    const tail = clean.slice(clean.lastIndexOf('/') + 1);
+    try {
+      return decodeURIComponent(tail) || 'cycle_backup.json';
+    } catch {
+      return tail || 'cycle_backup.json';
+    }
+  }
+
+  private static async cleanupPickerTempFile(uri: string): Promise<void> {
+    try {
+      if (this.isWeb) {
+        if (
+          uri.startsWith('blob:') &&
+          typeof URL !== 'undefined' &&
+          typeof URL.revokeObjectURL === 'function'
+        ) {
+          URL.revokeObjectURL(uri);
+        }
+        return;
+      }
+
+      const cacheDir = FileSystem.cacheDirectory;
+      if (typeof cacheDir !== 'string' || !cacheDir) return;
+      const cacheRoot = cacheDir.endsWith('/') ? cacheDir : `${cacheDir}/`;
+      const tempRoot = `${cacheRoot}DocumentPicker/`;
+      if (!uri.startsWith(tempRoot)) return;
+      const rawName = uri.slice(tempRoot.length);
+      if (!rawName || rawName === '.' || rawName === '..') return;
+      if (/[\\/?#]/.test(rawName)) return;
+      let decodedName: string;
+      try {
+        decodedName = decodeURIComponent(rawName);
+      } catch {
+        return;
+      }
+      if (
+        !decodedName ||
+        decodedName === '.' ||
+        decodedName === '..' ||
+        /[\\/]/.test(decodedName)
+      ) {
+        return;
+      }
+
+      const info = await FileSystem.getInfoAsync(uri);
+      if (!info.exists || info.isDirectory !== false) return;
+      await FileSystem.deleteAsync(uri);
+    } catch {
+      // Cleanup is best effort and must never mask the picker outcome.
+    }
+  }
+
+  private static async loadBackupFile(filePath?: string): Promise<BackupFileLoadResult> {
+    let pickerTempUri: string | null = null;
     try {
       let backupFilePath = filePath;
-      
+
       if (!backupFilePath) {
-        const result = await DocumentPicker.getDocumentAsync({
-          type: 'application/json',
-          copyToCacheDirectory: true,
-        });
+        let result;
+        try {
+          result = await DocumentPicker.getDocumentAsync({
+            type: 'application/json',
+            copyToCacheDirectory: true,
+            base64: false,
+          });
+        } catch {
+          return { status: 'error', message: 'Could not open the file picker.' };
+        }
 
         if (result.canceled) {
-          return { success: false, cancelled: true, message: 'Import cancelled' };
+          return { status: 'cancelled' };
         }
 
-        if (!result.assets[0]?.uri) {
-          return { success: false, message: 'No file selected' };
+        const asset = result.assets?.[0];
+        if (!asset?.uri) {
+          return { status: 'error', message: 'No file selected' };
         }
 
-        backupFilePath = result.assets[0].uri;
+        backupFilePath = asset.uri;
+        pickerTempUri = asset.uri;
+        if (
+          typeof asset.size === 'number' &&
+          Number.isFinite(asset.size) &&
+          asset.size > MAX_BACKUP_BYTES
+        ) {
+          return { status: 'error', message: this.tooLargeMessage() };
+        }
       }
 
       if (!backupFilePath) {
-        return { success: false, message: 'No backup file path provided' };
+        return { status: 'error', message: 'No backup file path provided' };
       }
 
       // DocumentPicker returns a blob URL on web, which FileSystem can't read; fetch it.
@@ -274,7 +523,7 @@ export class BackupService {
         const response = await fetch(backupFilePath);
         const declaredLength = Number(response.headers.get('content-length'));
         if (Number.isFinite(declaredLength) && declaredLength > MAX_BACKUP_BYTES) {
-          return { success: false, message: this.tooLargeMessage() };
+          return { status: 'error', message: this.tooLargeMessage() };
         }
         backupContent = await response.text();
       } else {
@@ -285,7 +534,7 @@ export class BackupService {
           typeof fileInfo.size === 'number' &&
           fileInfo.size > MAX_BACKUP_BYTES
         ) {
-          return { success: false, message: this.tooLargeMessage() };
+          return { status: 'error', message: this.tooLargeMessage() };
         }
         backupContent = await FileSystem.readAsStringAsync(backupFilePath);
       }
@@ -293,24 +542,63 @@ export class BackupService {
       // Content-Length is not always available (blob URLs); check the actual
       // text before parsing so an oversized file never reaches validation.
       if (this.getContentByteLength(backupContent) > MAX_BACKUP_BYTES) {
-        return { success: false, message: this.tooLargeMessage() };
+        return { status: 'error', message: this.tooLargeMessage() };
       }
 
       let parsed: unknown;
       try {
         parsed = JSON.parse(backupContent);
       } catch {
-        return { success: false, message: 'This file is not valid JSON.' };
+        return { status: 'error', message: 'Choose a valid PrivateCycle backup file.' };
       }
 
       if (!this.validateBackupData(parsed)) {
-        return { success: false, message: 'Invalid backup file format' };
+        return { status: 'error', message: 'Choose a valid PrivateCycle backup file.' };
       }
 
-      const backupData = parsed;
+      return { status: 'ready', backupData: parsed };
+    } catch {
+      console.error('Error importing backup');
+      return { status: 'error', message: 'Could not read this backup file.' };
+    } finally {
+      if (pickerTempUri) await this.cleanupPickerTempFile(pickerTempUri);
+    }
+  }
+
+  /** Reads, caps and validates a backup file without mutating anything. */
+  static async previewBackupImport(filePath?: string): Promise<BackupPreviewResult> {
+    const loaded = await this.loadBackupFile(filePath);
+    if (loaded.status === 'cancelled') return { status: 'cancelled' };
+    if (loaded.status === 'error') return loaded;
+
+    const backupData = loaded.backupData;
+    const intimateData = backupData.data.intimateData;
+    return {
+      status: 'ready',
+      preview: {
+        backupData,
+        trackedDays: this.countTrackedDays(backupData.data.dailyData),
+        timestamp: backupData.timestamp,
+        hasPrivateSection: intimateData !== undefined,
+        privateDays: intimateData ? Object.keys(intimateData).length : 0,
+      },
+    };
+  }
+
+  static async importBackup(filePath?: string): Promise<{ success: boolean; message: string; cancelled?: boolean; stats?: any }> {
+    try {
+      const loaded = await this.loadBackupFile(filePath);
+      if (loaded.status === 'cancelled') {
+        return { success: false, cancelled: true, message: 'Import cancelled' };
+      }
+      if (loaded.status === 'error') {
+        return { success: false, message: loaded.message };
+      }
+
+      const backupData = loaded.backupData;
       await this.restoreFromBackup(backupData);
 
-      const totalDays = Object.keys(backupData.data.dailyData).length;
+      const totalDays = this.countTrackedDays(backupData.data.dailyData);
       const privateDays = backupData.data.intimateData
         ? Object.keys(backupData.data.intimateData).length
         : 0;
@@ -323,15 +611,19 @@ export class BackupService {
         privateDays,
       };
 
-      return { 
-        success: true, 
-        message: `Successfully imported backup with ${totalDays} days of data`,
+      return {
+        success: true,
+        message: `Successfully imported backup with ${totalDays} ${totalDays === 1 ? 'day' : 'days'} of data`,
         stats
       };
     } catch (error) {
       console.error('Error importing backup');
       return { success: false, message: `Import failed: ${error instanceof Error ? error.message : 'Unknown error'}` };
     }
+  }
+
+  private static countTrackedDays(dailyData: { [date: string]: DailyData }): number {
+    return Object.values(dailyData).filter(dayHasContent).length;
   }
 
   private static tooLargeMessage(): string {

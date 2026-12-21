@@ -579,7 +579,7 @@ export class SQLiteDataService {
     }
   }
 
-  async getAllDailyData(): Promise<{ [date: string]: DailyData }> {
+  async getAllDailyData(options?: { strict?: boolean }): Promise<{ [date: string]: DailyData }> {
     try {
       const db = await this.ensureInitialized();
       
@@ -614,12 +614,13 @@ export class SQLiteDataService {
       return dailyData;
     } catch (error) {
       console.error('Error loading daily data:', error);
+      if (options?.strict) throw error;
       return {};
     }
   }
 
   /** Private log, keyed by local day. Never merge this into `daily_data`. */
-  async getIntimateData(): Promise<IntimateData> {
+  async getIntimateData(options?: { strict?: boolean }): Promise<IntimateData> {
     try {
       const db = await this.ensureInitialized();
       const rows = await db.getAllAsync(
@@ -640,6 +641,7 @@ export class SQLiteDataService {
       return data;
     } catch (error) {
       console.error('Error loading private calendar data:', error);
+      if (options?.strict) throw error;
       return {};
     }
   }
@@ -1018,16 +1020,16 @@ export class DataService {
     return sqliteDataService.getTodayData(dateKey);
   }
 
-  static async getAllDailyData(): Promise<{ [date: string]: DailyData }> {
-    return sqliteDataService.getAllDailyData();
+  static async getAllDailyData(options?: { strict?: boolean }): Promise<{ [date: string]: DailyData }> {
+    return sqliteDataService.getAllDailyData(options);
   }
 
   static async getTrackedDayCount(): Promise<number> {
     return sqliteDataService.getTrackedDayCount();
   }
 
-  static async getIntimateData(): Promise<IntimateData> {
-    return sqliteDataService.getIntimateData();
+  static async getIntimateData(options?: { strict?: boolean }): Promise<IntimateData> {
+    return sqliteDataService.getIntimateData(options);
   }
 
   static async saveIntimateDay(day: IntimateDay): Promise<void> {
