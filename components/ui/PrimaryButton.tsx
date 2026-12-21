@@ -14,10 +14,11 @@ interface PrimaryButtonProps {
   loading?: boolean;
   icon?: React.ReactNode;
   style?: ViewStyle;
+  accessibilityLabel?: string;
 }
 
 /** Pill action button: clay for the one primary action, hairline for secondary. */
-export default function PrimaryButton({ title, onPress, testID, variant = 'primary', disabled = false, loading = false, icon, style }: PrimaryButtonProps) {
+export default function PrimaryButton({ title, onPress, testID, variant = 'primary', disabled = false, loading = false, icon, style, accessibilityLabel }: PrimaryButtonProps) {
   const { theme } = useTheme();
   const palette: Record<ButtonVariant, { background: string; border: string; text: string }> = {
     primary: { background: theme.colors.primary, border: theme.colors.primary, text: theme.colors.onPrimary },
@@ -29,6 +30,7 @@ export default function PrimaryButton({ title, onPress, testID, variant = 'prima
     <TouchableOpacity
       testID={testID}
       accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel ?? title}
       accessibilityState={{ disabled: disabled || loading, busy: loading }}
       activeOpacity={0.8}
       disabled={disabled || loading}

@@ -14,12 +14,13 @@ interface SettingsRowProps {
   testID?: string;
   last?: boolean;
   titleColor?: string;
+  subtitleColor?: string;
   accessibilityLabel?: string;
   disabled?: boolean;
 }
 
 /** Quiet settings row: bare line icon, title + caption, optional trailing control. */
-export default function SettingsRow({ icon, title, subtitle, right, onPress, testID, last = false, titleColor, accessibilityLabel, disabled = false }: SettingsRowProps) {
+export default function SettingsRow({ icon, title, subtitle, right, onPress, testID, last = false, titleColor, subtitleColor, accessibilityLabel, disabled = false }: SettingsRowProps) {
   const { theme } = useTheme();
   const content = (
     <>
@@ -27,7 +28,7 @@ export default function SettingsRow({ icon, title, subtitle, right, onPress, tes
       <View style={styles.copy}>
         <Text style={[typography.rowTitle, { color: titleColor ?? theme.colors.text }]}>{title}</Text>
         {subtitle && (
-          <Text style={[typography.caption, styles.subtitle, { color: theme.colors.textTertiary }]}>{subtitle}</Text>
+          <Text style={[typography.caption, styles.subtitle, { color: subtitleColor ?? theme.colors.textTertiary }]}>{subtitle}</Text>
         )}
       </View>
       {right}
