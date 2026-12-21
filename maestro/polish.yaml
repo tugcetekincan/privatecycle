@@ -121,27 +121,97 @@ appId: com.ncan.privatecycle.dev
     id: 'notifications-back'
 - tapOn:
     id: 'settings-darkmode-switch'
+# Backup & restore: the automatic backups sheet, then cancel both native
+# pickers to confirm cancellation is quiet and leaves no error dialog.
 - scrollUntilVisible:
     element:
-      id: 'settings-create-backup'
+      id: 'settings-backup-card'
+    direction: DOWN
+- takeScreenshot: artifacts/android-proof/16-backup-card
+- scrollUntilVisible:
+    element:
+      id: 'settings-automatic-backups'
     direction: DOWN
 - tapOn:
-    id: 'settings-create-backup'
-- assertVisible: 'Backup created and saved successfully!'
-- takeScreenshot: artifacts/android-proof/16-backup-created
+    id: 'settings-automatic-backups'
+- assertVisible:
+    id: 'auto-backup-sheet'
+- takeScreenshot: artifacts/android-proof/16a-automatic-backups
 - tapOn:
-    id: 'dialog-button-ok'
+    id: 'settings-backup-frequency'
+- assertVisible: 'How often?'
+- takeScreenshot: artifacts/android-proof/16b-automatic-frequency
+- tapOn:
+    id: 'dialog-button-cancel'
+- tapOn:
+    id: 'auto-backup-done'
+- scrollUntilVisible:
+    element:
+      id: 'settings-export'
+    direction: UP
 - tapOn:
     id: 'settings-export'
-- takeScreenshot: artifacts/android-proof/17-export-share
+- takeScreenshot: artifacts/android-proof/17-save-destination-picker
+# Android Files may open inside a nested folder, where hardware Back first
+# navigates up one directory. Keep pressing Back until Settings returns, then
+# confirm cancellation showed no error dialog.
 - pressKey: Back
+- runFlow:
+    when:
+      notVisible:
+        id: 'settings-export'
+    commands:
+      - pressKey: Back
+- runFlow:
+    when:
+      notVisible:
+        id: 'settings-export'
+    commands:
+      - pressKey: Back
+- runFlow:
+    when:
+      notVisible:
+        id: 'settings-export'
+    commands:
+      - pressKey: Back
+- extendedWaitUntil:
+    visible:
+      id: 'settings-export'
+    timeout: 15000
+- assertNotVisible:
+    id: 'dialog'
+- scrollUntilVisible:
+    element:
+      id: 'settings-import'
+    direction: UP
 - tapOn:
     id: 'settings-import'
-- tapOn:
-    id: 'dialog-button-import'
-- takeScreenshot: artifacts/android-proof/18-import-picker
+- takeScreenshot: artifacts/android-proof/18-restore-picker
 - pressKey: Back
-- assertNotVisible: 'Import Failed'
+- runFlow:
+    when:
+      notVisible:
+        id: 'settings-import'
+    commands:
+      - pressKey: Back
+- runFlow:
+    when:
+      notVisible:
+        id: 'settings-import'
+    commands:
+      - pressKey: Back
+- runFlow:
+    when:
+      notVisible:
+        id: 'settings-import'
+    commands:
+      - pressKey: Back
+- extendedWaitUntil:
+    visible:
+      id: 'settings-import'
+    timeout: 15000
+- assertNotVisible:
+    id: 'dialog'
 - swipe:
     start: '50%, 0%'
     end: '50%, 80%'

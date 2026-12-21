@@ -189,11 +189,23 @@ Naming convention: `area-element`, kebab-case.
   `insights-phase-day-range`, `insights-phase-estimate-note`,
   `insights-phase-tip-{category}`, `insights-phase-summary-title`,
   `insights-phase-no-data`
-- Settings: `settings-export`, `settings-import`, `settings-create-backup`,
-  `settings-backup-frequency`, `settings-delete-backup`, `settings-clear-all`,
+- Settings: `settings-backup-card`, `settings-export` (Save a backup file),
+  `settings-import` (Restore from a file), `settings-backup-illustration`
+  (decorative), `settings-backup-privacy`, `settings-automatic-backups`
+  (native row), `settings-backup-feedback`,
+  `settings-backup-feedback-title`, `settings-backup-feedback-detail`;
+  Automatic backups sheet: `auto-backup-sheet`, `auto-backup-close`,
+  `settings-auto-backup-toggle`, `settings-auto-backup-switch`,
+  `settings-backup-frequency`, `settings-delete-backup`, `auto-backup-done`;
+  Restore preview dialog: `settings-restore-preview`,
+  `settings-restore-preview-meta`, `settings-restore-preview-loss`,
+  `settings-restore-preview-private`,
+  `dialog-button-replace-cycle-history`; `settings-clear-all`,
   `settings-dev-seed`, `settings-dev-reset`, `settings-darkmode-switch`,
-  `settings-auto-backup-switch`, `settings-private-calendar`,
-  `settings-notifications`
+  `settings-private-calendar`, `settings-notifications`. The old
+  `settings-create-backup`, backup-information and separate frequency rows
+  are gone; automatic backups is a native-only row that opens a sheet and web
+  shows only the two main actions (no local settings or fake storage).
 - Notifications: `notifications-back`, `notifications-web-notice`,
   `notifications-master`, `notifications-master-switch`,
   `notifications-privacy`, `notifications-tone`, `notifications-preview`,
@@ -272,17 +284,25 @@ a deliberate repeat tap must work.
    setup resuming the banner after reload, the guided last-period sheet
    pre-setting Period and completing on save, and a synthetic backup import
    landing on Calendar (screenshots `00-first-run-step*`).
-5. opens `/?seed=force`, asserts `self.crossOriginIsolated`,
-6. walks Overview (cycle hero, variation, chart, symptom/mood trends),
+5. runs Settings backup checks in a disposable browser context: downloads a
+   current backup file via **Save a backup file**, verifies it matches the
+   current synthetic data/private opt-in, checks the non-blocking "Download
+   started" feedback, captures the redesigned card at 390 light, 320 light and
+   390 dark (`60`–`62`), then restores a synthetic file through **Restore from
+   a file**: preview text/date/actual days, Cancel leaves data untouched,
+   malformed JSON shows an error without mutation, and Replace cycle history
+   restores the exact reviewed payload (`63-settings-restore-preview-390`).
+6. opens `/?seed=force`, asserts `self.crossOriginIsolated`,
+7. walks Overview (cycle hero, variation, chart, symptom/mood trends),
    Insights (Today focus + personal pattern, pattern cards, phase tips from
    seeded data), Calendar (quick-log day sheet: Period/Flow first, feelings
    expanded before chip selection, save + non-blocking saved feedback,
    fertility forecast), Settings, and the Notifications web notice,
-7. reloads and asserts the calendar entry and mood valence/strength persist in
+8. reloads and asserts the calendar entry and mood valence/strength persist in
    the DB,
-8. saves a symptom on a clean next-month day, then clears it and asserts the
+9. saves a symptom on a clean next-month day, then clears it and asserts the
    row and the grey day mark both disappear,
-9. checks the quick-log sheet at 390x844 and 320x640 with the real overflow
+10. checks the quick-log sheet at 390x844 and 320x640 with the real overflow
    scroller and sticky footer: Period, Save and all three Flow chips stay
    inside the visible body/footer at the fresh-open scrollTop 0, including the
    dirty footer before any disclosure expansion; captures collapsed, dirty and
@@ -290,7 +310,7 @@ a deliberate repeat tap must work.
    dark block captures the same states (no misleading 900px-only coverage),
    and the expanded feelings summary/chips are checked for horizontal
    clipping,
-10. exercises PRIVATECYC-7 option B on a clean Calendar day: the footer names
+11. exercises PRIVATECYC-7 option B on a clean Calendar day: the footer names
    Period + Symptoms, X opens the inline three-action guard while the sheet
    stays open, Tab/Shift+Tab stay inside the dialog, Escape returns to the
    sheet with focus back on Close, Keep editing retains the draft, Discard
@@ -298,7 +318,7 @@ a deliberate repeat tap must work.
    saves without a prompt, and a simulated failed mood stays dirty and is
    retried through Save & close, which ends in the non-blocking notice.
    Screenshots `33`/`34` light and `37`/`38` at 320px dark,
-11. opens the private calendar from Settings → Privacy (resets the PIN via
+12. opens the private calendar from Settings → Privacy (resets the PIN via
    `__privatecycle.PrivateAccessService.reset()` first), creates PIN `1234`,
    logs today with protection + a note, screenshots the setup/day modal/
    calendar/change-PIN/lock screens, locks, checks a wrong PIN, unlocks,
@@ -313,15 +333,17 @@ a deliberate repeat tap must work.
    removal is dirty, checks the guard names Activity/Protection/Note without
    the note text, discards safely, saves the removal, restores the entry, and
    captures `35`/`36` light plus `39`/`40` at 320px dark,
-12. runs an isolated sparse journal (3 days, no period starts): neutral symptom
+13. runs an isolated sparse journal (3 days, no period starts): neutral symptom
     counts, 3-of-5 mood progress, today's headache tip, Today-sheet save and
     repeat, last-period choose-date handoff from Overview, then import cancel
     and a successful synthetic import; captures light and dark/320 screenshots,
-13. captures tags-only and five-rating no-period moods, including partial
+14. captures tags-only and five-rating no-period moods, including partial
     Log today and the truthful Trend / phase-context copy,
-14. fails on page errors / console errors, then kills the whole process tree.
+15. fails on page errors / console errors, then kills the whole process tree.
 
-The first-run context is disposable; it never affects the seeded screenshots.
+The first-run and Settings-backup contexts are disposable; they never affect
+the seeded screenshots. The backup check uses synthetic data only and never
+touches personal exports.
 Because `?reset=1` also clears onboarding, empty-state checks must click
 `first-run-skip` before waiting for `calendar-welcome`.
 
@@ -414,3 +436,17 @@ changes and stale initial reads.
 Native/Expo modules are mocked in `jest.setup.js`; add mocks there rather than
 in individual test files. Tests live in `__tests__/`. Prefer extraction of pure
 logic (like `DevSeedService`) so it can be tested without the DB.
+PRIVATECYC-11 backup/restore coverage adds `backupDestination.test.ts`
+(cancellation codes, no-overwrite destination writes, verification/cleanup),
+`backupPresentation.test.ts` (timestamp-ignored matching, extra-field
+rejection, copy-time truthfulness),
+`backupSave.test.ts` (strict reads, trusted candidate reserialization,
+bounded/UTF-8 candidate reads, reuse vs fresh/stale/corrupt/private opt-in
+changes, picker temp-file cleanup and web blob revocation, destination
+failure, preview metadata/actual contentful days including legacy blank rows,
+private section, exact restore payload) and the expanded
+`settingsBackups.test.tsx` (redesigned card, native automatic backups sheet,
+toggle/frequency/delete confirm + busy guards, non-blocking save feedback,
+web download wording, restore preview cancel/confirm/failure, Clear All
+"Save a backup first" safety choice and temp-cleanup-aware wording, accessible
+busy labels).

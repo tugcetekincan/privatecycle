@@ -56,6 +56,21 @@ function shot(name) {
   return path.join(SHOT_DIR, `${name}.png`);
 }
 
+function canonicalJson(value) {
+  const canonicalize = (item) => {
+    if (Array.isArray(item)) return item.map(canonicalize);
+    if (item && typeof item === 'object') {
+      const sorted = {};
+      for (const key of Object.keys(item).sort()) {
+        if (item[key] !== undefined) sorted[key] = canonicalize(item[key]);
+      }
+      return sorted;
+    }
+    return item;
+  };
+  return JSON.stringify(canonicalize(value));
+}
+
 // RN ScrollView owns the overflow, so fullPage alone only captures its viewport.
 async function fullScreenShot(name, scrollTestID) {
   const viewport = page.viewportSize();
@@ -317,6 +332,280 @@ async function runFirstRunChecks(browserInstance) {
   }
 }
 
+/**
+ * Settings backup & restore on web, in a disposable context so restoring a
+ * synthetic file never affects the seeded screenshots or later checks.
+ */
+async function runSettingsBackupChecks(browserInstance) {
+  const context = await browserInstance.newContext({
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 2,
+    acceptDownloads: true,
+  });
+  const backupPage = await context.newPage();
+
+  backupPage.on('console', (msg) => {
+    const text = msg.text();
+    consoleAll.push(`[backup][${msg.type()}] ${text}`);
+    if (msg.type() !== 'error') return;
+    if (IGNORED_CONSOLE_ERRORS.some((re) => re.test(text))) return;
+    consoleErrors.push(`[backup] ${text}`);
+    console.error(`[smoke] backup console error: ${text}`);
+  });
+  backupPage.on('pageerror', (error) => {
+    pageErrors.push(`[backup] ${String(error)}`);
+    console.error(`[smoke] backup page error: ${error}`);
+  });
+
+  const failuresBefore = failures.length;
+
+  const centerBackupSection = async () => {
+    await backupPage.evaluate(() => {
+      const card = document.querySelector('[data-testid="settings-backup-card"]');
+      const footer = document.querySelector('[data-testid="settings-backup-privacy"]');
+      if (!card) return;
+      let scroller = card.parentElement;
+      while (scroller && scroller !== document.body) {
+        const style = getComputedStyle(scroller);
+        if (/(auto|scroll)/.test(style.overflowY) && scroller.scrollHeight > scroller.clientHeight) {
+          break;
+        }
+        scroller = scroller.parentElement;
+      }
+      if (!scroller || scroller === document.body) return;
+      const scrollerRect = scroller.getBoundingClientRect();
+      const top = card.getBoundingClientRect().top - scrollerRect.top + scroller.scrollTop;
+      const bottom =
+        (footer ?? card).getBoundingClientRect().bottom - scrollerRect.top + scroller.scrollTop;
+      const target = (top + bottom) / 2 - scroller.clientHeight / 2;
+      scroller.scrollTop = Math.max(
+        0,
+        Math.min(scroller.scrollHeight - scroller.clientHeight, target)
+      );
+    });
+    await backupPage.waitForTimeout(300);
+  };
+
+  const waitForDialogSettled = async () => {
+    await backupPage.waitForFunction(
+      () => {
+        const dialog = document.querySelector('[data-testid="dialog"]');
+        if (!dialog) return false;
+        let node = dialog;
+        let opacity = 1;
+        while (node && node instanceof HTMLElement) {
+          const value = Number.parseFloat(getComputedStyle(node).opacity || '1');
+          if (Number.isFinite(value)) opacity *= value;
+          node = node.parentElement;
+        }
+        const rect = dialog.getBoundingClientRect();
+        return opacity >= 0.99 && rect.width > 0 && rect.height > 0;
+      },
+      null,
+      { timeout: 5_000 }
+    );
+    await backupPage.waitForTimeout(120);
+  };
+
+  try {
+    await backupPage.goto(`http://127.0.0.1:${PROXY_PORT}/?seed=force`, {
+      waitUntil: 'domcontentloaded',
+      timeout: 120_000,
+    });
+    await backupPage.getByTestId('tab-settings').waitFor({ state: 'visible', timeout: 120_000 });
+    await backupPage.getByTestId('tab-settings').click();
+    await backupPage.getByTestId('settings-backup-card').waitFor({ state: 'visible', timeout: 30_000 });
+
+    if (await backupPage.getByTestId('settings-automatic-backups').count()) {
+      failures.push('settings web: local automatic backups row should not render');
+    }
+    for (const copy of [
+      'Your cycle history',
+      'Your backup file has no password. Save it somewhere only you can access.',
+    ]) {
+      await backupPage.getByText(copy).waitFor({ state: 'visible', timeout: 15_000 });
+    }
+
+    const [download] = await Promise.all([
+      backupPage.waitForEvent('download', { timeout: 30_000 }),
+      backupPage.getByTestId('settings-export').click(),
+    ]);
+    const downloadPath = await download.path();
+    if (!downloadPath) throw new Error('download had no file path');
+    const downloaded = JSON.parse(fs.readFileSync(downloadPath, 'utf8'));
+    const current = await backupPage.evaluate(async () => {
+      const dailyData = await __privatecycle.DataService.getAllDailyData();
+      let privateEnabled = false;
+      try {
+        privateEnabled = await __privatecycle.PrivateAccessService.isBackupEnabled();
+      } catch {}
+      const privateData = privateEnabled
+        ? await __privatecycle.DataService.getIntimateData()
+        : {};
+      return { dailyData, privateEnabled, privateData };
+    });
+    const currentKeys = Object.keys(current.dailyData).sort();
+    const savedData = downloaded?.data?.dailyData ?? {};
+    const savedKeys = Object.keys(savedData).sort();
+    if (canonicalJson(savedKeys) !== canonicalJson(currentKeys)) {
+      failures.push('settings web: downloaded backup keys do not match current tracked days');
+    }
+    if (downloaded?.metadata?.totalDays !== currentKeys.length) {
+      failures.push('settings web: downloaded backup metadata.totalDays is not current');
+    }
+    if (currentKeys.length > 0) {
+      const sample = currentKeys[currentKeys.length - 1];
+      if (canonicalJson(savedData[sample]) !== canonicalJson(current.dailyData[sample])) {
+        failures.push('settings web: downloaded backup day does not match current data');
+      }
+    }
+    const expectedPrivate =
+      current.privateEnabled && Object.keys(current.privateData).length > 0;
+    if ((downloaded?.data?.intimateData !== undefined) !== expectedPrivate) {
+      failures.push('settings web: downloaded backup private opt-in mismatch');
+    }
+    const feedbackTitle = backupPage.getByTestId('settings-backup-feedback-title');
+    await feedbackTitle.waitFor({ state: 'visible', timeout: 15_000 });
+    if ((await feedbackTitle.textContent())?.trim() !== 'Download started') {
+      failures.push('settings web: download feedback did not say Download started');
+    }
+    if (await backupPage.getByTestId('dialog').count()) {
+      failures.push('settings web: download feedback should be non-blocking');
+    }
+
+    await backupPage.setViewportSize({ width: 390, height: 844 });
+    await centerBackupSection();
+    await backupPage.screenshot({ path: shot('60-settings-backup-light-390') });
+
+    await backupPage.getByTestId('settings-darkmode-switch').scrollIntoViewIfNeeded();
+    await backupPage.getByTestId('settings-darkmode-switch').click();
+    await centerBackupSection();
+    await backupPage.screenshot({ path: shot('62-settings-backup-dark-390') });
+    await backupPage.getByTestId('settings-darkmode-switch').scrollIntoViewIfNeeded();
+    await backupPage.getByTestId('settings-darkmode-switch').click();
+
+    await backupPage.setViewportSize({ width: 320, height: 640 });
+    await centerBackupSection();
+    await backupPage.screenshot({ path: shot('61-settings-backup-light-320') });
+    const narrowOverflow = await backupPage.evaluate(() => {
+      const card = document.querySelector('[data-testid="settings-backup-card"]');
+      const row = document.querySelector('[data-testid="settings-backup-privacy"]');
+      const overflow = [card, row]
+        .filter(Boolean)
+        .map((element) => element.scrollWidth - element.clientWidth);
+      return overflow.some((value) => value > 1);
+    });
+    if (narrowOverflow) failures.push('settings backup: horizontal overflow at 320px');
+    await backupPage.setViewportSize({ width: 390, height: 844 });
+
+    const restoreKeys = ['2024-02-29', '2024-03-01', '2024-03-02'];
+    const restoreRows = Object.fromEntries(
+      restoreKeys.map((date, index) => [
+        date,
+        {
+          date,
+          isPeriod: index === 0,
+          flowLevel: index === 0 ? 'light' : '',
+          symptoms: index === 1 ? ['cramps'] : [],
+          mood: index === 2 ? 'calm' : '',
+          isOvulation: false,
+        },
+      ])
+    );
+    const expectedRestoredDaily = Object.fromEntries(
+      restoreKeys.map((date) => [
+        date,
+        { ...restoreRows[date], moodValence: 0, moodTags: [] },
+      ])
+    );
+    const restoreBackup = {
+      version: '1.0.0',
+      timestamp: new Date(2026, 11, 12, 9, 30).getTime(),
+      data: { dailyData: restoreRows },
+      metadata: { totalDays: 3, dateRange: { start: restoreKeys[0], end: restoreKeys[2] } },
+    };
+
+    const chooseFile = async (name, content) => {
+      const chooserPromise = backupPage.waitForEvent('filechooser', { timeout: 30_000 });
+      await backupPage.getByTestId('settings-import').click();
+      const chooser = await chooserPromise;
+      await chooser.setFiles({
+        name,
+        mimeType: 'application/json',
+        buffer: Buffer.from(content),
+      });
+    };
+
+    const beforeDaily = await backupPage.evaluate(
+      () => __privatecycle.DataService.getAllDailyData()
+    );
+
+    await chooseFile('cycle_backup_restore_smoke.json', JSON.stringify(restoreBackup));
+    await backupPage.getByText('Restore this backup?').waitFor({ state: 'visible', timeout: 15_000 });
+    const previewMeta = await backupPage.getByTestId('settings-restore-preview-meta').textContent();
+    if (!previewMeta?.includes('Dec 12, 2026 · 3 tracked days')) {
+      failures.push(`settings web: restore preview meta was "${previewMeta}"`);
+    }
+    const previewPrivate = await backupPage
+      .getByTestId('settings-restore-preview-private')
+      .textContent();
+    if (!previewPrivate?.includes('won’t change')) {
+      failures.push(`settings web: restore preview private copy was "${previewPrivate}"`);
+    }
+    await waitForDialogSettled();
+    await backupPage.screenshot({ path: shot('63-settings-restore-preview-390') });
+    await backupPage.getByTestId('dialog-button-cancel').click();
+    await backupPage.getByText('Restore this backup?').waitFor({ state: 'hidden', timeout: 10_000 });
+    const afterCancel = await backupPage.evaluate(
+      () => __privatecycle.DataService.getAllDailyData()
+    );
+    if (canonicalJson(afterCancel) !== canonicalJson(beforeDaily)) {
+      failures.push('settings web: cancelling restore preview changed data');
+    }
+
+    await chooseFile('cycle_backup_malformed_smoke.json', '{not valid json');
+    await backupPage.getByText('Couldn’t restore backup').waitFor({ state: 'visible', timeout: 15_000 });
+    if (await backupPage.getByText('Restore this backup?').count()) {
+      failures.push('settings web: malformed file showed a restore preview');
+    }
+    await backupPage.getByTestId('dialog-button-ok').click();
+    const afterMalformed = await backupPage.evaluate(
+      () => __privatecycle.DataService.getAllDailyData()
+    );
+    if (canonicalJson(afterMalformed) !== canonicalJson(beforeDaily)) {
+      failures.push('settings web: malformed restore changed data');
+    }
+
+    await chooseFile('cycle_backup_restore_confirm_smoke.json', JSON.stringify(restoreBackup));
+    await backupPage.getByText('Restore this backup?').waitFor({ state: 'visible', timeout: 15_000 });
+    await backupPage.getByTestId('dialog-button-replace-cycle-history').click();
+    await backupPage.getByText('Backup restored').waitFor({ state: 'visible', timeout: 30_000 });
+    await backupPage.getByTestId('dialog-button-ok').click();
+    const afterRestore = await backupPage.evaluate(
+      () => __privatecycle.DataService.getAllDailyData()
+    );
+    if (
+      canonicalJson(Object.keys(afterRestore).sort()) !==
+        canonicalJson([...restoreKeys].sort()) ||
+      canonicalJson(afterRestore) !== canonicalJson(expectedRestoredDaily)
+    ) {
+      failures.push('settings web: restore did not apply the exact reviewed payload');
+    }
+    if (failures.length === failuresBefore) {
+      log('settings backup: current download, preview/cancel/malformed/restore OK');
+    } else {
+      log('settings backup: checks failed');
+    }
+  } catch (error) {
+    failures.push(`settings backup checks threw: ${error}`);
+    try {
+      await backupPage.screenshot({ path: shot('60-settings-backup-failure') });
+    } catch {}
+  } finally {
+    await context.close();
+  }
+}
+
 for (const [name, port] of [
   ['SMOKE_EXPO_PORT', EXPO_PORT],
   ['SMOKE_PROXY_PORT', PROXY_PORT],
@@ -377,6 +666,7 @@ try {
     args: ['--no-sandbox'],
   });
   await runFirstRunChecks(browser);
+  await runSettingsBackupChecks(browser);
 
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 }, // phone-ish: matches the design boards

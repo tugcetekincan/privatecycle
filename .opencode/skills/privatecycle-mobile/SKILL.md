@@ -67,9 +67,11 @@ npm run android:dev            # build + install + start Metro (dev client)
 For testing features against imported real data **without a local build**,
 download `Privatecycle-X.Y.Z-nightly-<sha>.apk` from the newest nightly
 prerelease (rebuilt on every push to `main`; the tag carries the UTC date, one
-release per commit). Export a backup from the stable app (share sheet → Files), then
-import it in the nightly app via Settings → Import Backup. On the emulator
-`adb push backup.json /sdcard/Download/` also works.
+release per commit). In the current app use Settings → Backup & Restore →
+**Save a backup file** → choose a folder, then import it in the nightly app
+via Settings → Restore from a file. Older releases may still use the share
+sheet → Files. On the emulator `adb push backup.json /sdcard/Download/` also
+works.
 
 - `android:dev` refuses to run when `android/` was generated for another
   package; regenerate with `prebuild:android:dev` first — never let a dev
@@ -137,8 +139,10 @@ relaunches the app, then covers the private calendar: PIN setup or unlock with
 `1234`, a private entry with the native keyboard, PIN change, lock and re-unlock.
 It leaves the calendar open for the FLAG_SECURE check below.
 `maestro/polish.yaml` seeds the dev sandbox and captures light/dark screens,
-notification setup/test delivery, backup creation, the share sheet and document
-picker cancellation. Start it in light mode. `maestro/large-text.yaml` captures
+notification setup/test delivery, the Backup & Restore card, the Automatic
+backups sheet/frequency dialog, and cancels both the native folder picker
+(Save a backup file) and document picker (Restore from a file) to confirm
+quiet cancellation. Start it in light mode. `maestro/large-text.yaml` captures
 the main screens, entry sheet and dialog with enlarged Android text.
 `maestro/notification-permission.yaml` resets notification permission in the
 dev sandbox, asserts the real Android permission prompt, and checks delivery
