@@ -46,8 +46,7 @@ components/ui/          ScreenHeader, SectionHeader, Card/GradientCard, Pill,
                         Sheet (shared daily/private/PIN entry sheet with safe
                         footer insets and reduced-motion support)
 design/                 DESIGN.md (Paper Almanac visual language), tokens.ts,
-                        tidemark-vector/ (launcher trace and proof),
-                        mockups/ (approved light/dark boards + PARITY.md audit)
+                        tidemark-vector/ (launcher trace and proof)
 assets/fonts/           Fraunces + DM Sans TTF subsets (bundled, no network fonts)
 hooks/                  useTheme, useDialog, useMigration, useAutoBackup,
                         useDevSeed (URL-seed handling), useFirstRun (root gate),

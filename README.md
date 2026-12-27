@@ -24,38 +24,44 @@
     <td align="center"><strong>A little perspective</strong></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/calendar.png" width="260" alt="Calendar in light mode, with logged periods, predicted dates and a fertility forecast"></td>
-    <td><img src="docs/screenshots/overview.png" width="260" alt="Overview in light mode, showing cycle length, variation and symptom patterns"></td>
+    <td><img src="docs/screenshots/calendar.png" width="260" alt="Calendar in light mode, with logged periods, predicted dates and period estimates"></td>
+    <td><img src="docs/screenshots/overview.png" width="260" alt="Overview in light mode, showing the current cycle, cycle stats and a cycle-length chart"></td>
     <td><img src="docs/screenshots/insights-dark.png" width="260" alt="Insights in dark mode, with today's cycle phase and patterns from the log"></td>
   </tr>
 </table>
 
-<p align="center"><sub>Current development build, captured on the web with demo data. Light and dark themes included.</sub></p>
+<p align="center"><sub>Current development build, captured on the web with demo data. Light (<strong>Paper Almanac</strong>) and dark (<strong>Lamplit paper</strong>) themes are both included.</sub></p>
 
 ## Dashboards & graphs
 
 <table>
   <tr>
-    <td valign="top"><img src="docs/screenshots/cycle-length.png" width="390" alt="Cycle length chart showing four cycles, their average and variation"></td>
-    <td valign="top"><img src="docs/screenshots/mood-by-phase-dark.png" width="390" alt="Insights card comparing average mood in the follicular and menstrual phases, with the number of logged days"></td>
+    <td valign="top"><img src="docs/screenshots/cycle-length.png" width="390" alt="Cycle length chart showing four cycles with their average line and range"></td>
+    <td valign="top"><img src="docs/screenshots/mood-by-phase-dark.png" width="390" alt="Insights card in dark mode comparing average mood in the ovulation and menstrual phases, with 121 logged mood days"></td>
   </tr>
   <tr>
-    <td valign="top"><img src="docs/screenshots/symptom-patterns.png" width="390" alt="Symptom dashboard with frequency, sample sizes and colored bars showing each symptom's cycle phases"></td>
+    <td valign="top"><img src="docs/screenshots/symptom-patterns.png" width="390" alt="Symptom dashboard with frequency, sample sizes and phase-colored bars showing each symptom's cycle phases"></td>
     <td valign="top"><img src="docs/screenshots/mood-trends-dark.png" width="390" alt="Mood dashboard in dark mode with a 60-day line chart, shaded period days and mood averages for all four phases"></td>
   </tr>
 </table>
 
 <p align="center"><sub>A closer look at Overview and Insights. Actual chart cards from the current development build, shown with demo data in light and dark mode.</sub></p>
 
+## A calm, paper-editorial look
+
+PrivateCycle is styled like a well-kept paper diary: warm oat and cream surfaces, clay accents and quiet hairline borders. Light mode is **Paper Almanac**; dark mode is **Lamplit paper**, designed as its own first-class palette rather than an inversion.
+
+Fraunces (for titles, dates and numbers) and DM Sans (for UI and body text) are bundled with the app, so the typography works offline with no web fonts. The interface uses one quiet line-icon family and five custom line-drawn mood faces instead of emoji.
+
 ## What you can do
 
-- **Keep a daily log.** Tap a calendar day to record your period, flow, symptoms, mood and ovulation. Pick the feelings that fit and how strongly you feel them.
-- **See what's coming.** View upcoming period estimates and predicted fertile windows, based on your cycle history.
-- **Make sense of your history.** Follow cycle length and variation, symptom patterns and mood trends. See how much logged data each pattern comes from.
-- **Check in with yourself.** Insights brings together your current phase, tips for today and patterns from your own entries.
+- **Keep a daily log.** Tap a calendar day to record your period and flow, symptoms, mood and ovulation. Pick from five custom line-drawn mood faces, then add any of eight feelings and how strongly you feel them.
+- **See what's coming.** View upcoming period estimates, predicted fertile windows and expected ovulation, based on your cycle history.
+- **Make sense of your history.** Overview shows cycle length and variation, typical period length, symptom patterns split by cycle phase, and a 60-day mood trend with averages for each phase — each with the sample size behind it.
+- **Check in with yourself.** Insights brings together your current phase, a focus and tips for today, patterns from your own entries, and a phase-by-phase guide.
 - **Choose your reminders.** On mobile, turn on period, logging or backup reminders, plus other optional nudges. Lock-screen wording is discreet by default.
 - **Keep an intimacy log separately.** An optional private calendar sits behind its own PIN. Its entries stay out of your main calendar, insights and notifications.
-- **Take your data with you.** Export a backup file and import it on another device. Automatic local backups are available on mobile.
+- **Take your data with you.** On mobile, **Save a backup file** writes a verified copy to a folder you pick, then import it on another device. Automatic backup copies stay inside PrivateCycle on mobile. The web app only starts a browser download, so check your browser's downloads to keep the file.
 
 Period and fertility forecasts are estimates. Don't use them as contraception or a diagnosis.
 
