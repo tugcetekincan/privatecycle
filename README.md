@@ -67,6 +67,10 @@ The private calendar locks when the app goes into the background. On mobile, it 
 
 Keep an exported backup somewhere you trust. There's no cloud copy to recover if you lose your device or delete the app's data.
 
+Backup files are plaintext JSON with no password. On mobile, Settings shows **Last backup file saved** only after a verified copy is written to the folder you choose; cancelling or a failed save leaves that date unchanged. On web, PrivateCycle only starts a browser download and cannot confirm that your browser kept the file.
+
+Automatic backups on mobile are in-app copies stored inside PrivateCycle's app storage. A due copy is made the next time you open or return to the app — it does not run in the background. These copies are not encrypted and cannot be browsed from Files. If you lose your phone or uninstall the app, they are lost with it, so save a backup file somewhere outside the app. The mobile backup reminder runs every 30 days after a confirmed file save, or from your tracked history when no file save has been confirmed yet.
+
 <details>
 <summary><strong>Run and build locally</strong></summary>
 

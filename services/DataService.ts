@@ -858,15 +858,19 @@ export class SQLiteDataService {
     ovulationDays: string[];
     periodDays: string[];
     trackedDays: number;
+    firstTrackedDay: string | null;
   }> {
     try {
       const db = await this.ensureInitialized();
-      const [periodStarts, ovulationDays, periodDays, tracked] = await Promise.all([
+      const [periodStarts, ovulationDays, periodDays, tracked, firstTracked] = await Promise.all([
         this.queryPeriodStarts(db),
         this.queryOvulationDays(db),
         this.queryPeriodDays(db),
         db.getFirstAsync('SELECT COUNT(*) as count FROM daily_data') as Promise<{
           count: number;
+        } | null>,
+        db.getFirstAsync('SELECT MIN(date) as date FROM daily_data') as Promise<{
+          date: string | null;
         } | null>,
       ]);
 
@@ -875,10 +879,20 @@ export class SQLiteDataService {
         ovulationDays,
         periodDays,
         trackedDays: tracked?.count ?? 0,
+        firstTrackedDay:
+          typeof firstTracked?.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(firstTracked.date)
+            ? firstTracked.date
+            : null,
       };
     } catch (error) {
       console.error('Error loading notification stats:', error);
-      return { periodStarts: [], ovulationDays: [], periodDays: [], trackedDays: 0 };
+      return {
+        periodStarts: [],
+        ovulationDays: [],
+        periodDays: [],
+        trackedDays: 0,
+        firstTrackedDay: null,
+      };
     }
   }
 

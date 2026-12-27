@@ -190,9 +190,9 @@ export function backupReminderCopy(settings: NotificationSettings): Notification
     title: pick(settings.tone, 'Keep your data safe', 'A little backup?', 'Backup reminder'),
     body: pick(
       settings.tone,
-      'Your data lives only on this device. Export a backup when you have a minute.',
-      'Your data is only on this phone. Save a backup so it stays safe. 💕',
-      'No recent saved backup found. Export one from Settings.'
+      'Your data lives only on this device. Save a backup file somewhere outside the app when you have a minute.',
+      'Your data is only on this phone. Save a backup file somewhere outside the app so it stays safe. 💕',
+      'No recent saved backup file found. Save one from Settings and keep it outside the app.'
     ),
   };
 }

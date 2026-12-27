@@ -40,6 +40,7 @@ const defaults: BackupSettings = {
   autoBackupFrequency: 'weekly',
   keepLocalBackups: 5,
   lastBackupTime: null,
+  lastConfirmedBackupTime: null,
 };
 
 const copy = (overrides: Partial<{ name: string; path: string; size: number; date: Date }> = {}) => ({
@@ -113,6 +114,9 @@ function setupBackups(options: {
     setCopies(next: ReturnType<typeof copy>[]) {
       copies = next;
     },
+    setSettings(next: Partial<BackupSettings>) {
+      settings = { ...settings, ...next };
+    },
     getSettingsValue() {
       return settings;
     },
@@ -161,29 +165,67 @@ describe('Settings backup & restore redesign', () => {
     expect(screen.queryByText('Export backup')).toBeNull();
     expect(screen.queryByText('Create backup')).toBeNull();
     expect(screen.queryByText('BACKUP INFORMATION')).toBeNull();
+    expect(screen.queryByTestId('settings-last-backup-saved')).toBeNull();
+    expect(screen.queryByText(/Last backup file saved/)).toBeNull();
   });
 
-  it('shows truthful automatic backup summaries from actual in-app files', async () => {
+  it('shows the last confirmed backup file date and hides legacy local-copy timestamps', async () => {
+    const confirmed = new Date(2026, 11, 3).getTime();
+    setupBackups({
+      settings: {
+        lastBackupTime: new Date(2026, 11, 20).getTime(),
+        lastConfirmedBackupTime: confirmed,
+      },
+    });
+    const screen = render(<Root />);
+    expect(
+      await screen.findByText('Last backup file saved: Dec 3, 2026')
+    ).toBeTruthy();
+    expect(screen.getByTestId('settings-last-backup-saved')).toBeTruthy();
+    screen.unmount();
+
+    setupBackups({
+      settings: {
+        lastBackupTime: new Date(2026, 11, 20).getTime(),
+        lastConfirmedBackupTime: null,
+      },
+    });
+    const legacy = render(<Root />);
+    await legacy.findByTestId('settings-backup-card');
+    expect(legacy.queryByTestId('settings-last-backup-saved')).toBeNull();
+    expect(legacy.queryByText(/Last backup file saved/)).toBeNull();
+  });
+
+  it('keeps the automatic row neutral and shows the last in-app copy date inside the sheet', async () => {
     setupBackups({ settings: { autoBackupEnabled: false }, copies: [copy()] });
     const screen = render(<Root />);
 
-    await screen.findByTestId('settings-automatic-backups');
+    const row = await screen.findByTestId('settings-automatic-backups');
     await waitFor(() =>
       expect(
-        screen.getByText('Last copy in this app: Today at 9:30 AM', {
+        within(row).getByText('Keep a copy inside PrivateCycle.', {
           includeHiddenElements: true,
         })
       ).toBeTruthy()
     );
+    expect(screen.queryByText(/Last copy in this app/)).toBeNull();
     expect(
-      within(screen.getByTestId('settings-automatic-backups')).getByText('Off', {
+      within(row).getByText('Off', {
         includeHiddenElements: true,
       })
     ).toBeTruthy();
     expect(screen.getByTestId('settings-backup-privacy')).toBeTruthy();
+
+    fireEvent.press(row);
+    const sheet = await screen.findByTestId('auto-backup-sheet');
+    await waitFor(() =>
+      expect(
+        within(sheet).getByText('Last copy in this app: Today at 9:30 AM')
+      ).toBeTruthy()
+    );
   });
 
-  it('says Keep a copy inside PrivateCycle only for off with no in-app copy', async () => {
+  it('keeps the Keep a copy inside PrivateCycle subtitle neutral when off or enabled', async () => {
     setupBackups({ settings: { autoBackupEnabled: false }, copies: [] });
     const screen = render(<Root />);
     await screen.findByTestId('settings-automatic-backups');
@@ -197,20 +239,46 @@ describe('Settings backup & restore redesign', () => {
         includeHiddenElements: true,
       })
     ).toBeTruthy();
+    screen.unmount();
+
+    setupBackups({
+      settings: { autoBackupEnabled: true, autoBackupFrequency: 'weekly' },
+      copies: [copy()],
+    });
+    const enabled = render(<Root />);
+    await enabled.findByTestId('settings-automatic-backups');
+    expect(
+      enabled.getByText('Keep a copy inside PrivateCycle.', { includeHiddenElements: true })
+    ).toBeTruthy();
+    expect(
+      within(enabled.getByTestId('settings-automatic-backups')).getByText('Weekly', {
+        includeHiddenElements: true,
+      })
+    ).toBeTruthy();
+    expect(enabled.queryByText(/Last copy in this app/)).toBeNull();
   });
 
   it('reflects an enabled frequency and never claims a missing copy exists', async () => {
     setupBackups({ settings: { autoBackupEnabled: true, autoBackupFrequency: 'daily' } });
     const screen = render(<Root />);
 
-    await screen.findByTestId('settings-automatic-backups');
+    const row = await screen.findByTestId('settings-automatic-backups');
     expect(
-      within(screen.getByTestId('settings-automatic-backups')).getByText('Daily', {
+      within(row).getByText('Daily', {
         includeHiddenElements: true,
       })
     ).toBeTruthy();
-    expect(screen.getByText('No copy in this app yet', { includeHiddenElements: true })).toBeTruthy();
+    expect(screen.getByText('Keep a copy inside PrivateCycle.')).toBeTruthy();
     expect(screen.queryByText(/Last copy in this app/)).toBeNull();
+    expect(screen.queryByText('No copy in this app yet')).toBeNull();
+
+    fireEvent.press(row);
+    const sheet = await screen.findByTestId('auto-backup-sheet');
+    await waitFor(() =>
+      expect(within(sheet).getByTestId('settings-last-in-app-copy')).toHaveTextContent(
+        'No copy in this app yet'
+      )
+    );
   });
 
   it('opens the Automatic backups sheet and updates toggle and frequency with busy guards', async () => {
@@ -226,13 +294,21 @@ describe('Settings backup & restore redesign', () => {
     expect(within(sheet).getByText('Back up automatically')).toBeTruthy();
     expect(
       within(sheet).getByText(
-        'When a backup is due, PrivateCycle makes it the next time you return to the app.'
+        'PrivateCycle makes a due backup the next time you open or return to the app. It can’t run in the background.'
       )
     ).toBeTruthy();
     expect(
       within(sheet).getByText(
-        'If you lose your phone or uninstall the app, you’ll need a backup file saved somewhere else.'
+        'These copies stay in app storage, aren’t encrypted, and you can’t browse them from Files.'
       )
+    ).toBeTruthy();
+    expect(
+      within(sheet).getByText(
+        'If you lose your phone or uninstall the app, these copies go with it. Save a backup file somewhere outside the app to keep it safe.'
+      )
+    ).toBeTruthy();
+    expect(
+      within(sheet).getByText('Last copy in this app: Today at 9:30 AM')
     ).toBeTruthy();
     expect(
       within(sheet).getByTestId('settings-auto-backup-switch').props.value
@@ -389,8 +465,38 @@ describe('Settings backup & restore redesign', () => {
     expect(NotificationService.syncSchedule).toHaveBeenCalled();
   });
 
-  it('treats save cancellation as a quiet no-op and surfaces save errors in a dialog', async () => {
-    setupBackups();
+  it('updates the confirmed date and shows the brief confirmation after a verified folder save including reuse', async () => {
+    const confirmed = new Date(2026, 11, 3).getTime();
+    const state = setupBackups({
+      settings: { lastConfirmedBackupTime: confirmed },
+      copies: [copy()],
+    });
+    const updated = new Date(2026, 11, 27).getTime();
+    const save = jest.spyOn(BackupService, 'saveBackupToDestination').mockImplementation(async () => {
+      state.setSettings({ lastConfirmedBackupTime: updated });
+      return {
+        status: 'saved',
+        filename: copy().name,
+        reused: true,
+        destination: 'file',
+      };
+    });
+    const screen = render(<Root />);
+    expect(await screen.findByText('Last backup file saved: Dec 3, 2026')).toBeTruthy();
+
+    fireEvent.press(screen.getByTestId('settings-export'));
+
+    expect(await screen.findByText('Backup file saved')).toBeTruthy();
+    expect(screen.getByText('You can use this file to restore your entries.')).toBeTruthy();
+    expect(await screen.findByText('Last backup file saved: Dec 27, 2026')).toBeTruthy();
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('dialog')).toBeNull();
+    expect(screen.getByTestId('settings-backup-feedback-title')).toBeTruthy();
+  });
+
+  it('treats save cancellation as a quiet no-op and shows the approved failure dialog without changing the date', async () => {
+    const confirmed = new Date(2026, 11, 3).getTime();
+    const state = setupBackups({ settings: { lastConfirmedBackupTime: confirmed } });
     const save = jest
       .spyOn(BackupService, 'saveBackupToDestination')
       .mockResolvedValueOnce({ status: 'cancelled' })
@@ -399,18 +505,112 @@ describe('Settings backup & restore redesign', () => {
         message: 'Couldn’t open the folder picker. Try again.',
       });
     const screen = render(<Root />);
-    await screen.findByTestId('settings-backup-card');
+    await screen.findByText('Last backup file saved: Dec 3, 2026');
 
     fireEvent.press(screen.getByTestId('settings-export'));
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
     expect(screen.queryByTestId('settings-backup-feedback')).toBeNull();
     expect(screen.queryByTestId('dialog')).toBeNull();
     expect(screen.getByTestId('settings-export').props.accessibilityState.disabled).toBe(false);
+    expect(screen.getByText('Last backup file saved: Dec 3, 2026')).toBeTruthy();
 
     fireEvent.press(screen.getByTestId('settings-export'));
-    expect(await screen.findByText('Backup not saved')).toBeTruthy();
-    expect(screen.getByText('Couldn’t open the folder picker. Try again.')).toBeTruthy();
+    expect(await screen.findByText('Couldn’t save your backup')).toBeTruthy();
+    expect(
+      screen.getByText('Your entries are still available in PrivateCycle. Please try again.')
+    ).toBeTruthy();
+    expect(screen.getByTestId('dialog-button-try-again')).toBeTruthy();
+    expect(screen.getByTestId('dialog-button-cancel')).toBeTruthy();
     expect(screen.queryByTestId('settings-backup-feedback')).toBeNull();
+    expect(screen.getByText('Last backup file saved: Dec 3, 2026')).toBeTruthy();
+    expect(state.getSettingsValue().lastConfirmedBackupTime).toBe(confirmed);
+
+    fireEvent.press(screen.getByTestId('dialog-button-cancel'));
+    await waitFor(() => expect(screen.queryByTestId('dialog')).toBeNull());
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(screen.getByText('Last backup file saved: Dec 3, 2026')).toBeTruthy();
+  });
+
+  it('retries a failed backup save safely after iOS dialog dismissal without clearing data', async () => {
+    setupBackups({ settings: { lastConfirmedBackupTime: new Date(2026, 11, 3).getTime() } });
+    const clear = jest.spyOn(BackupService, 'clearAllData').mockResolvedValue(undefined);
+    const resetPrivate = jest.spyOn(PrivateAccessService, 'reset').mockResolvedValue(undefined);
+    const resetOnboarding = jest.spyOn(OnboardingService, 'reset').mockResolvedValue(undefined);
+    const save = jest
+      .spyOn(BackupService, 'saveBackupToDestination')
+      .mockResolvedValueOnce({
+        status: 'error',
+        message: 'Couldn’t save the backup file. Try again.',
+      })
+      .mockResolvedValueOnce({
+        status: 'saved',
+        filename: 'cycle_backup.json',
+        reused: false,
+        destination: 'file',
+      });
+    const screen = render(<Root />);
+    await screen.findByText('Last backup file saved: Dec 3, 2026');
+
+    fireEvent.press(screen.getByTestId('settings-export'));
+    await screen.findByText('Couldn’t save your backup');
+    expect(save).toHaveBeenCalledTimes(1);
+
+    fireEvent.press(screen.getByTestId('dialog-button-try-again'));
+    // On iOS the native dialog needs to finish dismissing before the folder
+    // picker is presented again.
+    expect(save).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2), { timeout: 1500 });
+    expect(await screen.findByText('Backup file saved')).toBeTruthy();
+    expect(clear).not.toHaveBeenCalled();
+    expect(resetPrivate).not.toHaveBeenCalled();
+    expect(resetOnboarding).not.toHaveBeenCalled();
+    expect(screen.queryByText(/All data, private activity/)).toBeNull();
+  });
+
+  it('keeps Clear All safe when saving a backup first fails and the user cancels or retries', async () => {
+    setupBackups({ settings: { lastConfirmedBackupTime: new Date(2026, 11, 3).getTime() } });
+    const clear = jest.spyOn(BackupService, 'clearAllData').mockResolvedValue(undefined);
+    const resetPrivate = jest.spyOn(PrivateAccessService, 'reset').mockResolvedValue(undefined);
+    const resetOnboarding = jest.spyOn(OnboardingService, 'reset').mockResolvedValue(undefined);
+    const save = jest
+      .spyOn(BackupService, 'saveBackupToDestination')
+      .mockResolvedValueOnce({
+        status: 'error',
+        message: 'Couldn’t save the backup file. Try again.',
+      })
+      .mockResolvedValueOnce({
+        status: 'error',
+        message: 'Couldn’t save the backup file. Try again.',
+      })
+      .mockResolvedValueOnce({ status: 'cancelled' });
+    const screen = render(<Root />);
+    await screen.findByText('Last backup file saved: Dec 3, 2026');
+
+    fireEvent.press(screen.getByTestId('settings-clear-all'));
+    await screen.findByText('Clear All Data');
+    fireEvent.press(screen.getByTestId('dialog-button-save-a-backup-first'));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1), { timeout: 1500 });
+    expect(await screen.findByText('Couldn’t save your backup')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('dialog-button-cancel'));
+    await waitFor(() => expect(screen.queryByTestId('dialog')).toBeNull());
+    expect(clear).not.toHaveBeenCalled();
+    expect(resetPrivate).not.toHaveBeenCalled();
+    expect(resetOnboarding).not.toHaveBeenCalled();
+    expect(screen.getByText('Last backup file saved: Dec 3, 2026')).toBeTruthy();
+
+    fireEvent.press(screen.getByTestId('settings-clear-all'));
+    await screen.findByText('Clear All Data');
+    fireEvent.press(screen.getByTestId('dialog-button-save-a-backup-first'));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(2), { timeout: 1500 });
+    expect(await screen.findByText('Couldn’t save your backup')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('dialog-button-try-again'));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(3), { timeout: 1500 });
+    await waitFor(() => expect(screen.queryByTestId('dialog')).toBeNull());
+    expect(screen.queryByTestId('settings-backup-feedback')).toBeNull();
+    expect(clear).not.toHaveBeenCalled();
+    expect(resetPrivate).not.toHaveBeenCalled();
+    expect(resetOnboarding).not.toHaveBeenCalled();
+    expect(screen.getByText('Last backup file saved: Dec 3, 2026')).toBeTruthy();
   });
 
   it('guards against double taps on Save while the picker or write is in flight', async () => {
@@ -444,7 +644,7 @@ describe('Settings backup & restore redesign', () => {
     );
   });
 
-  it('uses browser download wording on web and hides local-only automatic backups', async () => {
+  it('uses browser download wording and a neutral icon on web with no confirmed date or local automatic backups', async () => {
     Platform.OS = 'web';
     const state = setupBackups();
     jest.spyOn(BackupService, 'saveBackupToDestination').mockResolvedValue({
@@ -458,6 +658,8 @@ describe('Settings backup & restore redesign', () => {
 
     expect(screen.queryByTestId('settings-automatic-backups')).toBeNull();
     expect(screen.queryByTestId('settings-automatic-backups-card')).toBeNull();
+    expect(screen.queryByTestId('settings-last-backup-saved')).toBeNull();
+    expect(screen.queryByText(/Last backup file saved/)).toBeNull();
     expect(screen.getByTestId('settings-export')).toBeTruthy();
     expect(screen.getByTestId('settings-import')).toBeTruthy();
     expect(state.getSettings).not.toHaveBeenCalled();
@@ -467,6 +669,13 @@ describe('Settings backup & restore redesign', () => {
     expect(
       screen.getByText('Check your browser’s downloads for the backup file.')
     ).toBeTruthy();
+    expect(screen.queryByText(/Last backup file saved/)).toBeNull();
+    expect(screen.queryByTestId('settings-last-backup-saved')).toBeNull();
+    expect(screen.queryByTestId('dialog')).toBeNull();
+    expect(
+      StyleSheet.flatten(screen.getByTestId('settings-backup-feedback-icon').props.style)
+        .backgroundColor
+    ).toBe('#F1E9DC');
     expect(
       screen.getByText(
         'Your backup file has no password. Save it somewhere only you can access.'
@@ -737,8 +946,11 @@ describe('Settings backup & restore redesign', () => {
     expect(save).toHaveBeenCalledTimes(1);
   });
 
-  it('refreshes the in-app copy status and notifications after a destination failure that wrote a fresh local copy', async () => {
-    const state = setupBackups({ copies: [] });
+  it('refreshes the in-app copy status inside the sheet after a destination failure while keeping the confirmed date', async () => {
+    const state = setupBackups({
+      copies: [],
+      settings: { lastConfirmedBackupTime: new Date(2026, 11, 3).getTime() },
+    });
     const initialCopies = state.getCopies.mock.calls.length;
     jest.spyOn(BackupService, 'saveBackupToDestination').mockImplementation(async () => {
       state.setCopies([copy()]);
@@ -748,16 +960,26 @@ describe('Settings backup & restore redesign', () => {
       };
     });
     const screen = render(<Root />);
-    await screen.findByTestId('settings-backup-card');
+    await screen.findByText('Last backup file saved: Dec 3, 2026');
     await waitFor(() => expect(state.getCopies).toHaveBeenCalledTimes(initialCopies + 1));
 
     fireEvent.press(screen.getByTestId('settings-export'));
-    expect(await screen.findByText('Backup not saved')).toBeTruthy();
-    await waitFor(() =>
-      expect(screen.getByText('Last copy in this app: Today at 9:30 AM')).toBeTruthy()
-    );
+    expect(await screen.findByText('Couldn’t save your backup')).toBeTruthy();
+    expect(
+      screen.getByText('Your entries are still available in PrivateCycle. Please try again.')
+    ).toBeTruthy();
+    expect(screen.getByText('Last backup file saved: Dec 3, 2026')).toBeTruthy();
+    expect(screen.queryByText(/Last copy in this app/)).toBeNull();
     expect(NotificationService.syncSchedule).toHaveBeenCalled();
     expect(screen.queryByTestId('settings-backup-feedback')).toBeNull();
+
+    fireEvent.press(screen.getByTestId('dialog-button-cancel'));
+    await waitFor(() => expect(screen.queryByTestId('dialog')).toBeNull());
+    fireEvent.press(screen.getByTestId('settings-automatic-backups'));
+    const sheet = await screen.findByTestId('auto-backup-sheet');
+    await waitFor(() =>
+      expect(within(sheet).getByText('Last copy in this app: Today at 9:30 AM')).toBeTruthy()
+    );
   });
 
   it('keeps accessible action names for Save and Restore through busy, cancel and completion', async () => {
@@ -822,11 +1044,13 @@ describe('Settings backup & restore redesign', () => {
   });
 
   it('keeps a foreground save timestamp when the frequency dialog starts with older settings', async () => {
+    const confirmed = new Date(2026, 10, 20, 9).getTime();
     const preferences: BackupSettings = {
       autoBackupEnabled: true,
       autoBackupFrequency: 'weekly',
       keepLocalBackups: 5,
       lastBackupTime: new Date(2026, 11, 6).getTime(),
+      lastConfirmedBackupTime: confirmed,
     };
     const saved = new Date(2026, 11, 8, 12);
     await BackupService.saveBackupSettings(preferences);
@@ -851,6 +1075,7 @@ describe('Settings backup & restore redesign', () => {
     const stored = await BackupService.getBackupSettings();
     expect(stored.autoBackupFrequency).toBe('daily');
     expect(stored.lastBackupTime).toBe(saved.getTime());
+    expect(stored.lastConfirmedBackupTime).toBe(confirmed);
     expect(stored.autoBackupEnabled).toBe(true);
   });
 
@@ -876,6 +1101,12 @@ describe('Settings backup & restore redesign', () => {
     });
 
     expect(auto).toHaveBeenCalledTimes(1);
-    expect(await screen.findByText('Last copy in this app: Today at 9:30 AM')).toBeTruthy();
+    expect(screen.getByText('Keep a copy inside PrivateCycle.')).toBeTruthy();
+    expect(screen.queryByText(/Last copy in this app/)).toBeNull();
+    fireEvent.press(screen.getByTestId('settings-automatic-backups'));
+    const sheet = await screen.findByTestId('auto-backup-sheet');
+    await waitFor(() =>
+      expect(within(sheet).getByText('Last copy in this app: Today at 9:30 AM')).toBeTruthy()
+    );
   });
 });

@@ -1,4 +1,6 @@
 import {
+  AUTOMATIC_BACKUP_SUBTITLE,
+  backupCopyStatus,
   backupCopySubtitle,
   backupFrequencyLabel,
   formatBackupCopyTime,
@@ -58,6 +60,11 @@ describe('BackupPresentation', () => {
     );
     expect(backupCopySubtitle(true, new Date(2026, 11, 12, 9, 30), now)).toBe(
       'Last copy in this app: Dec 12 at 9:30 AM'
+    );
+    expect(AUTOMATIC_BACKUP_SUBTITLE).toBe('Keep a copy inside PrivateCycle.');
+    expect(backupCopyStatus(null, now)).toBe('No copy in this app yet');
+    expect(backupCopyStatus(new Date(2026, 11, 20, 9, 30), now)).toBe(
+      'Last copy in this app: Today at 9:30 AM'
     );
   });
 

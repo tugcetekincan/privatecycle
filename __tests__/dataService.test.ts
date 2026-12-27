@@ -36,6 +36,7 @@ describe('DataService.getNotificationStats', () => {
       ovulationDays: [],
       periodDays: [],
       trackedDays: 0,
+      firstTrackedDay: null,
     });
   });
 });

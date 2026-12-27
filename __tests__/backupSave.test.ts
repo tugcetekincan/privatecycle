@@ -166,12 +166,23 @@ const captureWrite = () => {
 describe('BackupService.saveBackupToDestination', () => {
   it('does nothing when the destination picker is cancelled or unavailable', async () => {
     const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const confirmed = oldTime - 86400000;
+    const stored = {
+      autoBackupEnabled: false,
+      autoBackupFrequency: 'weekly' as const,
+      keepLocalBackups: 5,
+      lastBackupTime: oldTime,
+      lastConfirmedBackupTime: confirmed,
+    };
+    await BackupService.saveBackupSettings(stored);
+
     mockedPickDirectory.mockResolvedValueOnce({ status: 'cancelled' });
     await expect(BackupService.saveBackupToDestination()).resolves.toEqual({ status: 'cancelled' });
     expect(mockedDataService.getAllDailyData).not.toHaveBeenCalled();
     expect(mockedDataService.getIntimateData).not.toHaveBeenCalled();
     expect(mockedWriteDestination).not.toHaveBeenCalled();
     expect(files.size).toBe(0);
+    expect(await BackupService.getBackupSettings()).toEqual(stored);
 
     mockedPickDirectory.mockResolvedValueOnce({ status: 'error' });
     const result = await BackupService.saveBackupToDestination();
@@ -179,6 +190,7 @@ describe('BackupService.saveBackupToDestination', () => {
     expect(mockedDataService.getAllDailyData).not.toHaveBeenCalled();
     expect(mockedWriteDestination).not.toHaveBeenCalled();
     expect(files.size).toBe(0);
+    expect(await BackupService.getBackupSettings()).toEqual(stored);
     errorSpy.mockRestore();
   });
 
@@ -192,6 +204,7 @@ describe('BackupService.saveBackupToDestination', () => {
       autoBackupFrequency: 'weekly',
       keepLocalBackups: 5,
       lastBackupTime: oldTime,
+      lastConfirmedBackupTime: null,
     });
 
     const result = await BackupService.saveBackupToDestination();
@@ -209,7 +222,9 @@ describe('BackupService.saveBackupToDestination', () => {
     expect(write.content).toBe(JSON.stringify(existing, null, 2));
     expect([...files.keys()]).toEqual([backupPath(14)]);
     expect(fs.writeAsStringAsync).not.toHaveBeenCalled();
-    expect((await BackupService.getBackupSettings()).lastBackupTime).toBe(oldTime);
+    const stored = await BackupService.getBackupSettings();
+    expect(stored.lastBackupTime).toBe(oldTime);
+    expect(stored.lastConfirmedBackupTime).toBe(now);
     expect(mockedDataService.getAllDailyData).toHaveBeenCalledWith({ strict: true });
   });
 
@@ -219,6 +234,7 @@ describe('BackupService.saveBackupToDestination', () => {
       autoBackupFrequency: 'weekly',
       keepLocalBackups: 5,
       lastBackupTime: oldTime,
+      lastConfirmedBackupTime: null,
     });
     mockedDataService.getAllDailyData.mockResolvedValue({ '2026-03-15': day('2026-03-15') });
 
@@ -227,7 +243,10 @@ describe('BackupService.saveBackupToDestination', () => {
     expect([...files.keys()]).toEqual([freshPath(0)]);
     const fresh = JSON.parse(files.get(freshPath(0))!.content);
     expect(fresh.data.dailyData['2026-03-15'].flowLevel).toBe('medium');
-    expect((await BackupService.getBackupSettings()).lastBackupTime).toBe(now);
+    expect(await BackupService.getBackupSettings()).toMatchObject({
+      lastBackupTime: now,
+      lastConfirmedBackupTime: now,
+    });
 
     // Same-day edit: newer file differs from the current database.
     const edited = { '2026-03-15': day('2026-03-15', { flowLevel: 'heavy' }) };
@@ -316,6 +335,7 @@ describe('BackupService.saveBackupToDestination', () => {
       autoBackupFrequency: 'weekly',
       keepLocalBackups: 5,
       lastBackupTime: null,
+      lastConfirmedBackupTime: null,
     });
     const reused = await BackupService.saveBackupToDestination();
     expect(reused).toMatchObject({ status: 'saved', reused: true });
@@ -342,6 +362,7 @@ describe('BackupService.saveBackupToDestination', () => {
   });
 
   it('deletes no local copies when the destination write fails, then prunes only after a successful write', async () => {
+    const oldConfirm = Date.parse('2026-03-01T09:00:00.000Z');
     mockedDataService.getAllDailyData.mockResolvedValue({ '2026-03-15': day('2026-03-15') });
     seedFile(backupPath(11), JSON.stringify(makeBackup({ '2026-03-11': day('2026-03-11') })));
     await BackupService.saveBackupSettings({
@@ -349,6 +370,7 @@ describe('BackupService.saveBackupToDestination', () => {
       autoBackupFrequency: 'weekly',
       keepLocalBackups: 1,
       lastBackupTime: oldTime,
+      lastConfirmedBackupTime: oldConfirm,
     });
     mockedWriteDestination.mockRejectedValueOnce(new Error('permission denied'));
     const result = await BackupService.saveBackupToDestination();
@@ -359,6 +381,16 @@ describe('BackupService.saveBackupToDestination', () => {
     expect(files.has(freshPath(0))).toBe(true);
     expect(files.size).toBe(2);
     expect(fs.deleteAsync).not.toHaveBeenCalled();
+    // A fresh local copy moves only the internal local timestamp; the
+    // confirmed folder-save timestamp stays unchanged so the export reminder
+    // is not delayed by a failed destination attempt.
+    expect(await BackupService.getBackupSettings()).toEqual({
+      autoBackupEnabled: false,
+      autoBackupFrequency: 'weekly',
+      keepLocalBackups: 1,
+      lastBackupTime: now,
+      lastConfirmedBackupTime: oldConfirm,
+    });
 
     mockedDataService.getAllDailyData.mockResolvedValue({
       '2026-03-15': day('2026-03-15', { flowLevel: 'heavy' }),
@@ -369,6 +401,7 @@ describe('BackupService.saveBackupToDestination', () => {
     expect(files.has(freshPath(0))).toBe(false);
     expect(files.has(freshPath(1))).toBe(true);
     expect(files.size).toBe(1);
+    expect((await BackupService.getBackupSettings()).lastConfirmedBackupTime).toBe(now);
   });
 
   it('reserializes the trusted current payload with the reused timestamp instead of forwarding raw candidate JSON', async () => {
@@ -445,6 +478,15 @@ describe('BackupService.saveBackupToDestination', () => {
 
   it('downloads a fresh current snapshot on web and never calls a native folder picker', async () => {
     Platform.OS = 'web';
+    const confirmed = oldTime - 86400000;
+    const stored = {
+      autoBackupEnabled: true,
+      autoBackupFrequency: 'weekly' as const,
+      keepLocalBackups: 5,
+      lastBackupTime: oldTime,
+      lastConfirmedBackupTime: confirmed,
+    };
+    await BackupService.saveBackupSettings(stored);
     mockedDataService.getAllDailyData.mockResolvedValue({ '2026-03-15': day('2026-03-15') });
     const download = jest
       .spyOn(BackupService as any, 'downloadInBrowser')
@@ -456,6 +498,9 @@ describe('BackupService.saveBackupToDestination', () => {
     const [filename, content] = download.mock.calls[0];
     expect(filename).toMatch(/^cycle_backup_.*\.json$/);
     expect(JSON.parse(content as string).data.dailyData['2026-03-15'].date).toBe('2026-03-15');
+    // A browser download is only an attempt; it never creates a confirmed
+    // backup timestamp or changes the in-app local stamp.
+    expect(await BackupService.getBackupSettings()).toEqual(stored);
   });
 
   it('validates the payload and real UTF-8 size before a web download', async () => {

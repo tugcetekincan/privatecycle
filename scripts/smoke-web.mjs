@@ -419,6 +419,9 @@ async function runSettingsBackupChecks(browserInstance) {
     if (await backupPage.getByTestId('settings-automatic-backups').count()) {
       failures.push('settings web: local automatic backups row should not render');
     }
+    if (await backupPage.getByTestId('settings-last-backup-saved').count()) {
+      failures.push('settings web: confirmed backup file date should not render');
+    }
     for (const copy of [
       'Your cycle history',
       'Your backup file has no password. Save it somewhere only you can access.',
@@ -468,6 +471,15 @@ async function runSettingsBackupChecks(browserInstance) {
     await feedbackTitle.waitFor({ state: 'visible', timeout: 15_000 });
     if ((await feedbackTitle.textContent())?.trim() !== 'Download started') {
       failures.push('settings web: download feedback did not say Download started');
+    }
+    const feedbackDetail = await backupPage
+      .getByTestId('settings-backup-feedback-detail')
+      .textContent();
+    if (!feedbackDetail?.includes('Check your browser’s downloads')) {
+      failures.push('settings web: download feedback should point to browser downloads');
+    }
+    if (await backupPage.getByTestId('settings-last-backup-saved').count()) {
+      failures.push('settings web: download attempt must not show a confirmed save date');
     }
     if (await backupPage.getByTestId('dialog').count()) {
       failures.push('settings web: download feedback should be non-blocking');

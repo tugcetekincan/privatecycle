@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as FileSystem from 'expo-file-system/legacy';
+import * as Sharing from 'expo-sharing';
 import { Platform } from 'react-native';
 import { BackupData, BackupService, BackupSettings } from '@/services/BackupService';
 import { MAX_BACKUP_BYTES } from '@/services/BackupValidation';
@@ -28,7 +29,11 @@ const backup: BackupData = {
   metadata: { totalDays: 0, dateRange: { start: null, end: null } },
 };
 const settings: BackupSettings = {
-  autoBackupEnabled: true, autoBackupFrequency: 'daily', keepLocalBackups: 2, lastBackupTime: 1,
+  autoBackupEnabled: true,
+  autoBackupFrequency: 'daily',
+  keepLocalBackups: 2,
+  lastBackupTime: 1,
+  lastConfirmedBackupTime: null,
 };
 const name = (day: number) => `cycle_backup_2026-03-${day}T10-30-00-000Z.json`;
 const path = (day: number) => root + name(day);
@@ -88,7 +93,10 @@ describe('local backup files and settings', () => {
   it('recovers corrupt preferences and only persists bounded integer limits', async () => {
     await AsyncStorage.setItem('backup_settings', '{broken');
     await expect(BackupService.getBackupSettings()).resolves.toMatchObject({
-      autoBackupEnabled: false, keepLocalBackups: 5, lastBackupTime: null,
+      autoBackupEnabled: false,
+      keepLocalBackups: 5,
+      lastBackupTime: null,
+      lastConfirmedBackupTime: null,
     });
     for (const limit of [1, 10, Infinity, NaN, 12, 3.5]) {
       await BackupService.saveBackupSettings({ ...settings, keepLocalBackups: limit });
@@ -142,6 +150,39 @@ describe('local backup files and settings', () => {
     expect(await AsyncStorage.getItem('backup_settings')).toBeNull();
   });
 
+  it('keeps legacy local timestamps separate from confirmed folder saves', async () => {
+    const legacy = {
+      autoBackupEnabled: false,
+      autoBackupFrequency: 'weekly',
+      keepLocalBackups: 2,
+      lastBackupTime: now,
+    };
+    await AsyncStorage.setItem('backup_settings', JSON.stringify(legacy));
+    await expect(BackupService.getBackupSettings()).resolves.toEqual({
+      ...legacy,
+      lastConfirmedBackupTime: null,
+    });
+
+    await AsyncStorage.setItem(
+      'backup_settings',
+      JSON.stringify({ ...legacy, lastConfirmedBackupTime: 'not-a-time' })
+    );
+    await expect(BackupService.getBackupSettings()).resolves.toMatchObject({
+      lastBackupTime: now,
+      lastConfirmedBackupTime: null,
+    });
+
+    const confirmed = now - 3 * 24 * 60 * 60 * 1000;
+    await AsyncStorage.setItem(
+      'backup_settings',
+      JSON.stringify({ ...legacy, lastConfirmedBackupTime: confirmed })
+    );
+    await expect(BackupService.getBackupSettings()).resolves.toMatchObject({
+      lastBackupTime: now,
+      lastConfirmedBackupTime: confirmed,
+    });
+  });
+
   it('does no local file work on the web', async () => {
     const os = Platform.OS;
     Platform.OS = 'web';
@@ -179,10 +220,95 @@ describe('verified local saves', () => {
     seed(path(18), now / 1000 + 60);
     await BackupService.exportBackup({ shareFile: true });
     expect(await paths()).toEqual([path(18), path(12), path(11)]);
-    expect(await BackupService.getBackupSettings()).toEqual({ ...settings, keepLocalBackups: 1 });
+    expect(await BackupService.getBackupSettings()).toEqual({
+      ...settings,
+      keepLocalBackups: 1,
+      lastConfirmedBackupTime: null,
+    });
     const saved = await BackupService.exportBackup({ saveToDevice: true });
     expect(await paths()).toEqual([saved]);
     expect(JSON.parse(files.get(saved)!.content)).toEqual(backup);
+  });
+
+  it('records only the local copy time for local saves and legacy exports, never a confirmed folder save', async () => {
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+    const confirmed = now - 5 * 24 * 60 * 60 * 1000;
+    await BackupService.saveBackupSettings({
+      ...settings,
+      keepLocalBackups: 1,
+      lastConfirmedBackupTime: confirmed,
+    });
+    const sharingAvailable = jest
+      .spyOn(Sharing, 'isAvailableAsync')
+      .mockResolvedValueOnce(true)
+      .mockResolvedValueOnce(false)
+      .mockResolvedValueOnce(true);
+    const share = jest
+      .spyOn(Sharing, 'shareAsync')
+      .mockRejectedValueOnce(new Error('share cancelled'))
+      .mockResolvedValue(undefined as never);
+
+    // Share-only exports do not create an in-app copy or confirm delivery.
+    await expect(BackupService.exportBackup({ shareFile: true })).rejects.toThrow();
+    expect(await BackupService.getBackupSettings()).toEqual({
+      ...settings,
+      keepLocalBackups: 1,
+      lastConfirmedBackupTime: confirmed,
+    });
+
+    // Sharing unavailable is not a confirmed save either.
+    await BackupService.exportBackup({ shareFile: true });
+    expect(await BackupService.getBackupSettings()).toEqual({
+      ...settings,
+      keepLocalBackups: 1,
+      lastConfirmedBackupTime: confirmed,
+    });
+
+    // saveToDevice creates a local in-app copy (local stamp only), even when
+    // expo-sharing resolves without reporting whether anything was delivered.
+    await BackupService.exportBackup({ saveToDevice: true });
+    expect(await BackupService.getBackupSettings()).toEqual({
+      ...settings,
+      keepLocalBackups: 1,
+      lastBackupTime: now,
+      lastConfirmedBackupTime: confirmed,
+    });
+    expect(sharingAvailable).toHaveBeenCalled();
+    expect(share).toHaveBeenCalled();
+    errorSpy.mockRestore();
+    sharingAvailable.mockRestore();
+    share.mockRestore();
+  });
+
+  it('keeps the local and confirmed stamps across concurrent preference edits, due saves and Clear All', async () => {
+    const confirmed = now - 4 * 24 * 60 * 60 * 1000;
+    await BackupService.saveBackupSettings({
+      ...settings,
+      keepLocalBackups: 5,
+      lastConfirmedBackupTime: confirmed,
+    });
+    const [, saved] = await Promise.all([
+      BackupService.updateBackupPreferences({ autoBackupFrequency: 'monthly' }),
+      BackupService.performAutoBackup(),
+      BackupService.updateBackupPreferences({ autoBackupEnabled: false }),
+    ]);
+    expect(saved).toBe(true);
+    await expect(BackupService.getBackupSettings()).resolves.toEqual({
+      autoBackupEnabled: false,
+      autoBackupFrequency: 'monthly',
+      keepLocalBackups: 5,
+      lastBackupTime: now,
+      lastConfirmedBackupTime: confirmed,
+    });
+
+    await BackupService.clearAllData();
+    await expect(BackupService.getBackupSettings()).resolves.toEqual({
+      autoBackupEnabled: false,
+      autoBackupFrequency: 'weekly',
+      keepLocalBackups: 5,
+      lastBackupTime: null,
+      lastConfirmedBackupTime: null,
+    });
   });
 
   it('serializes simultaneous due checks, respects the private opt-in, and applies the same limit', async () => {
@@ -193,7 +319,11 @@ describe('verified local saves', () => {
     expect(checks).toEqual([true, false]);
     expect(await paths()).toEqual([path(15), path(12)]);
     expect(JSON.parse(files.get(path(15))!.content).data.intimateData).toEqual(intimateData);
-    expect(await BackupService.getBackupSettings()).toEqual({ ...settings, lastBackupTime: now });
+    expect(await BackupService.getBackupSettings()).toEqual({
+      ...settings,
+      lastBackupTime: now,
+      lastConfirmedBackupTime: null,
+    });
   });
 
   it('orders manual snapshots, foreground due checks and Clear All without resurrecting data', async () => {
@@ -217,7 +347,11 @@ describe('verified local saves', () => {
     ]);
     expect(saved).toBe(true);
     expect(await BackupService.getBackupSettings()).toEqual({
-      autoBackupEnabled: false, autoBackupFrequency: 'monthly', keepLocalBackups: 2, lastBackupTime: now,
+      autoBackupEnabled: false,
+      autoBackupFrequency: 'monthly',
+      keepLocalBackups: 2,
+      lastBackupTime: now,
+      lastConfirmedBackupTime: null,
     });
     expect(await paths()).toEqual([path(15), path(12)]);
   });

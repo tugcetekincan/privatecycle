@@ -237,8 +237,9 @@ export class NotificationService {
         ovulationDays: stats.ovulationDays,
         periodDays: stats.periodDays,
         todayHasData: todayData !== null,
-        lastBackupAt: backupSettings.lastBackupTime,
+        lastConfirmedBackupAt: backupSettings.lastConfirmedBackupTime,
         trackedDays: stats.trackedDays,
+        firstTrackedDay: stats.firstTrackedDay,
       });
 
       await this.cancelAppNotifications();

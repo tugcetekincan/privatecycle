@@ -484,7 +484,7 @@ export default function NotificationsScreen() {
         icon={<Shield size={19} color={theme.colors.textSecondary} />}
         tone="success"
         title="Backup reminder"
-        subtitle="Monthly if no recent backup · 10:00"
+        subtitle="Monthly if no recent backup file · 10:00"
         right={reminderSwitch(
           settings.backupReminder,
           (value) => void apply({ backupReminder: value }),

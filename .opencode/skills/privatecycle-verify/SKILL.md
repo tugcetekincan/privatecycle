@@ -191,12 +191,16 @@ Naming convention: `area-element`, kebab-case.
   `insights-phase-no-data`
 - Settings: `settings-backup-card`, `settings-export` (Save a backup file),
   `settings-import` (Restore from a file), `settings-backup-illustration`
-  (decorative), `settings-backup-privacy`, `settings-automatic-backups`
-  (native row), `settings-backup-feedback`,
-  `settings-backup-feedback-title`, `settings-backup-feedback-detail`;
+  (decorative), `settings-last-backup-saved` (native-only confirmed folder
+  save date, hidden when none/legacy/web), `settings-backup-privacy`,
+  `settings-automatic-backups` (native row; neutral `Keep a copy inside
+  PrivateCycle.` subtitle + frequency), `settings-backup-feedback` (toast
+  above the tabs), `settings-backup-feedback-icon`, `settings-backup-feedback-title`,
+  `settings-backup-feedback-detail`;
   Automatic backups sheet: `auto-backup-sheet`, `auto-backup-close`,
   `settings-auto-backup-toggle`, `settings-auto-backup-switch`,
-  `settings-backup-frequency`, `settings-delete-backup`, `auto-backup-done`;
+  `settings-backup-frequency`, `settings-last-in-app-copy` (last in-app copy
+  date, moved off the row), `settings-delete-backup`, `auto-backup-done`;
   Restore preview dialog: `settings-restore-preview`,
   `settings-restore-preview-meta`, `settings-restore-preview-loss`,
   `settings-restore-preview-private`,
@@ -287,9 +291,10 @@ a deliberate repeat tap must work.
 5. runs Settings backup checks in a disposable browser context: downloads a
    current backup file via **Save a backup file**, verifies it matches the
    current synthetic data/private opt-in, checks the non-blocking "Download
-   started" feedback, captures the redesigned card at 390 light, 320 light and
-   390 dark (`60`–`62`), then restores a synthetic file through **Restore from
-   a file**: preview text/date/actual days, Cancel leaves data untouched,
+   started" feedback (neutral icon, check-downloads copy, no confirmed date),
+   captures the redesigned card at 390 light, 320 light and 390 dark
+   (`60`–`62`), then restores a synthetic file through **Restore from a
+   file**: preview text/date/actual days, Cancel leaves data untouched,
    malformed JSON shows an error without mutation, and Replace cycle history
    restores the exact reviewed payload (`63-settings-restore-preview-390`).
 6. opens `/?seed=force`, asserts `self.crossOriginIsolated`,
@@ -449,4 +454,8 @@ private section, exact restore payload) and the expanded
 toggle/frequency/delete confirm + busy guards, non-blocking save feedback,
 web download wording, restore preview cancel/confirm/failure, Clear All
 "Save a backup first" safety choice and temp-cleanup-aware wording, accessible
-busy labels).
+busy labels). PRIVATECYC-12 backup honesty coverage extends these suites:
+separate local vs confirmed timestamps, legacy non-inference, cancel/failure/
+web/share-unconfirmed paths, retry after iOS dismissal, Clear All safety,
+30-day export reminder anchoring without rolling postponement, automatic
+sheet copy status and web neutral feedback.

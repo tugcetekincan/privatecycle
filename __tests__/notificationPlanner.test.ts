@@ -39,8 +39,9 @@ const planFor = (settings: NotificationSettings, extra: Partial<Parameters<typeo
     periodStarts,
     ovulationDays: [],
     todayHasData: false,
-    lastBackupAt: null,
+    lastConfirmedBackupAt: null,
     trackedDays: 0,
+    firstTrackedDay: null,
     ...extra,
   });
 
@@ -212,11 +213,52 @@ describe('buildNotificationPlan', () => {
   });
 
   it('schedules a backup reminder once the user has a week of data', () => {
-    const plan = planFor(baseSettings({ backupReminder: true }), { trackedDays: 7 });
+    const plan = planFor(baseSettings({ backupReminder: true }), {
+      trackedDays: 7,
+      firstTrackedDay: '2026-10-14',
+    });
     const backup = plan.find((item) => item.kind === 'backup');
 
     expect(backup?.dateKey).toBe('2026-10-21');
     expect(backup?.date.getHours()).toBe(10);
+  });
+
+  it('anchors the no-confirmation reminder to tracked data instead of rolling it on every foreground', () => {
+    const settings = baseSettings({ backupReminder: true });
+    const first = planFor(settings, {
+      trackedDays: 7,
+      firstTrackedDay: '2026-10-14',
+      now: new Date(2026, 9, 20, 12),
+    }).find((item) => item.kind === 'backup');
+    const nextDay = planFor(settings, {
+      trackedDays: 8,
+      firstTrackedDay: '2026-10-14',
+      now: new Date(2026, 9, 22, 12),
+    }).find((item) => item.kind === 'backup');
+    const later = planFor(settings, {
+      trackedDays: 10,
+      firstTrackedDay: '2026-10-14',
+      now: new Date(2026, 9, 25, 12),
+    }).find((item) => item.kind === 'backup');
+
+    expect(first?.dateKey).toBe('2026-10-21');
+    expect(nextDay?.dateKey).toBe('2026-11-20');
+    expect(later?.dateKey).toBe('2026-11-20');
+  });
+
+  it('uses a stable fallback date when no earliest tracked day is supplied', () => {
+    const settings = baseSettings({ backupReminder: true });
+    const first = planFor(settings, {
+      trackedDays: 7,
+      now: new Date(2026, 9, 20, 12),
+    }).find((item) => item.kind === 'backup');
+    const later = planFor(settings, {
+      trackedDays: 8,
+      now: new Date(2026, 9, 24, 12),
+    }).find((item) => item.kind === 'backup');
+
+    expect(first?.dateKey).toBe('2026-11-01');
+    expect(later?.dateKey).toBe('2026-11-01');
   });
 
   it('does not nudge for a backup while there is no data', () => {
@@ -229,16 +271,43 @@ describe('buildNotificationPlan', () => {
     expect(plan.some((item) => item.kind === 'weeklySummary')).toBe(false);
   });
 
-  it('waits 30 days after a recent backup', () => {
+  it('waits 30 days after a recently confirmed file save', () => {
     const twoDaysAgo = today.getTime() - 2 * 24 * 60 * 60 * 1000;
     const plan = planFor(baseSettings({ backupReminder: true }), {
-      lastBackupAt: twoDaysAgo,
+      lastConfirmedBackupAt: twoDaysAgo,
       trackedDays: 30,
     });
     const backup = plan.find((item) => item.kind === 'backup');
 
     expect(backup).toBeDefined();
     expect(backup?.dateKey).toBe('2026-11-17');
+  });
+
+  it('advances a stale confirmed save by full 30-day intervals instead of moving it to tomorrow', () => {
+    const stale = today.getTime() - 40 * 24 * 60 * 60 * 1000;
+    const settings = baseSettings({ backupReminder: true });
+    const dayOne = planFor(settings, {
+      lastConfirmedBackupAt: stale,
+      trackedDays: 30,
+    }).find((item) => item.kind === 'backup');
+    const dayTwo = planFor(settings, {
+      lastConfirmedBackupAt: stale,
+      trackedDays: 30,
+      now: new Date(2026, 9, 21, 12),
+    }).find((item) => item.kind === 'backup');
+
+    expect(dayOne?.dateKey).toBe('2026-11-09');
+    expect(dayTwo?.dateKey).toBe('2026-11-09');
+  });
+
+  it('tells the user to keep the backup file outside the app', () => {
+    const plan = planFor(baseSettings({ backupReminder: true }), {
+      trackedDays: 7,
+      firstTrackedDay: '2026-10-14',
+    });
+    const backup = plan.find((item) => item.kind === 'backup');
+
+    expect(backup?.body).toContain('outside the app');
   });
 
   it('keeps the plan sorted and within the pending-notification limit', () => {

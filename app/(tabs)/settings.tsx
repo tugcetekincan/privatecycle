@@ -27,11 +27,13 @@ import {
   ChevronRight,
   Check,
   FileText,
+  Folder,
 } from 'lucide-react-native';
 import { BackupService, BackupSettings, BackupFilePreview } from '@/services/BackupService';
 import { LocalBackup } from '@/services/LocalBackupFiles';
 import {
-  backupCopySubtitle,
+  AUTOMATIC_BACKUP_SUBTITLE,
+  backupCopyStatus,
   backupFrequencyLabel,
   formatBackupCopyTime,
   formatBackupFileDate,
@@ -53,7 +55,7 @@ import ScreenFade from '@/components/ui/ScreenFade';
 import PrimaryButton from '@/components/ui/PrimaryButton';
 import Sheet from '@/components/ui/Sheet';
 import BackupIllustration from '@/components/settings/BackupIllustration';
-import { radii, spacing, typography } from '@/design/tokens';
+import { floatingShadow, radii, spacing, typography } from '@/design/tokens';
 
 export default function SettingsTab() {
   const { theme, toggleTheme, isDark } = useTheme();
@@ -82,6 +84,7 @@ export default function SettingsTab() {
     autoBackupFrequency: 'weekly',
     keepLocalBackups: 5,
     lastBackupTime: null,
+    lastConfirmedBackupTime: null,
   });
   const [latestBackup, setLatestBackup] = useState<LocalBackup | null>(null);
   const [backupAction, setBackupAction] = useState<'save' | 'restore' | null>(null);
@@ -186,10 +189,14 @@ export default function SettingsTab() {
             } on`
           : 'Off';
 
-  const copySubtitle = backupCopySubtitle(
-    backupSettings.autoBackupEnabled,
-    latestBackup?.date ?? null
-  );
+  const copySubtitle = AUTOMATIC_BACKUP_SUBTITLE;
+  const sheetCopySubtitle = backupCopyStatus(latestBackup?.date ?? null);
+  const confirmedBackupTime =
+    typeof backupSettings.lastConfirmedBackupTime === 'number' &&
+    Number.isFinite(backupSettings.lastConfirmedBackupTime) &&
+    backupSettings.lastConfirmedBackupTime > 0
+      ? backupSettings.lastConfirmedBackupTime
+      : null;
   const frequencyLabel = backupFrequencyLabel(
     backupSettings.autoBackupEnabled,
     backupSettings.autoBackupFrequency
@@ -212,6 +219,31 @@ export default function SettingsTab() {
       buttons: [{ text: 'OK', style: 'primary' }],
     });
   };
+
+  const showSaveFailureDialog = useCallback(() => {
+    showDialog({
+      title: 'Couldn’t save your backup',
+      message: 'Your entries are still available in PrivateCycle. Please try again.',
+      type: 'error',
+      buttons: [
+        {
+          text: 'Try again',
+          style: 'primary',
+          onPress: () => {
+            if (
+              backupActionRef.current ||
+              restoreInFlightRef.current ||
+              clearingDataRef.current
+            ) {
+              return;
+            }
+            setPendingDialogSave(true);
+          },
+        },
+        { text: 'Cancel', style: 'cancel' },
+      ],
+    });
+  }, [showDialog]);
 
   const updateBackupSettings = async (
     changes: Partial<Pick<BackupSettings, 'autoBackupEnabled' | 'autoBackupFrequency'>>
@@ -253,22 +285,30 @@ export default function SettingsTab() {
           if (mountedRef.current) await loadBackupData();
           void NotificationService.syncSchedule();
         }
-        if (mountedRef.current) showError('Backup not saved', result.message);
+        if (mountedRef.current) showSaveFailureDialog();
         return;
       }
       if (!isWeb && mountedRef.current) await loadBackupData();
       void NotificationService.syncSchedule();
       showSaveFeedback(result.destination === 'download' ? 'download' : 'saved');
     } catch {
-      if (mountedRef.current) {
-        showError('Backup not saved', 'Couldn’t save the backup file. Try again.');
+      if (!isWeb) {
+        if (mountedRef.current) await loadBackupData();
+        void NotificationService.syncSchedule();
       }
+      if (mountedRef.current) showSaveFailureDialog();
     } finally {
       backupActionRef.current = false;
       if (mountedRef.current) setBackupAction(null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clearSaveFeedback, isWeb, loadBackupData, showError, showSaveFeedback]);
+  }, [
+    clearSaveFeedback,
+    isWeb,
+    loadBackupData,
+    showSaveFailureDialog,
+    showSaveFeedback,
+  ]);
 
   useEffect(() => {
     if (!pendingDialogSave || dialogVisible) return;
@@ -549,7 +589,7 @@ export default function SettingsTab() {
   const showHelp = () => {
     showInfo(
       'Help',
-      '• Use the Calendar tab to log period, symptoms, and mood\n• View cycle, symptom and mood trends in Overview\n• Read personalized patterns and phase tips in Insights\n• All data is stored locally on your device'
+      '• Use the Calendar tab to log period, symptoms, and mood\n• View cycle, symptom and mood trends in Overview\n• Read personalized patterns and phase tips in Insights\n• All data is stored locally on your device\n• Save a backup file somewhere outside PrivateCycle; automatic copies stay inside the app'
     );
   };
 
@@ -693,6 +733,15 @@ export default function SettingsTab() {
               <BackupIllustration />
             </View>
 
+            {!isWeb && confirmedBackupTime !== null && (
+              <View testID="settings-last-backup-saved" style={styles.lastBackupRow}>
+                <Folder size={16} color={theme.colors.textSecondary} />
+                <Text style={[typography.rowTitle, styles.lastBackupText, { color: theme.colors.text }]}>
+                  Last backup file saved: {formatBackupFileDate(confirmedBackupTime)}
+                </Text>
+              </View>
+            )}
+
             <PrimaryButton
               testID="settings-export"
               title="Save a backup file"
@@ -738,33 +787,6 @@ export default function SettingsTab() {
                 }
                 last
               />
-            </Card>
-          )}
-
-          {saveFeedback && (
-            <Card testID="settings-backup-feedback" style={styles.feedbackCard} padding={14}>
-              <View
-                style={[
-                  styles.feedbackIcon,
-                  { backgroundColor: theme.colors.successSoft },
-                ]}>
-                <Check size={15} color={theme.colors.success} />
-              </View>
-              <View style={styles.feedbackCopy}>
-                <Text
-                  testID="settings-backup-feedback-title"
-                  accessibilityLiveRegion="polite"
-                  style={[typography.rowTitle, { color: theme.colors.text }]}>
-                  {saveFeedback === 'download' ? 'Download started' : 'Backup file saved'}
-                </Text>
-                <Text
-                  testID="settings-backup-feedback-detail"
-                  style={[typography.caption, styles.feedbackDetail, { color: theme.colors.textSecondary }]}>
-                  {saveFeedback === 'download'
-                    ? 'Check your browser’s downloads for the backup file.'
-                    : 'You can use this file to restore your entries.'}
-                </Text>
-              </View>
             </Card>
           )}
 
@@ -831,6 +853,54 @@ export default function SettingsTab() {
           </View>
         </ScrollView>
       </ScreenFade>
+
+      {/* Non-blocking backup confirmation sits above the tab bar. */}
+      {saveFeedback && (
+        <View pointerEvents="none" style={styles.feedbackWrap}>
+          <View
+            testID="settings-backup-feedback"
+            accessibilityRole="alert"
+            accessibilityLiveRegion="polite"
+            style={styles.feedbackCard}>
+            <View
+              testID="settings-backup-feedback-icon"
+              style={[
+                styles.feedbackIcon,
+                {
+                  backgroundColor:
+                    saveFeedback === 'download'
+                      ? theme.colors.cardDeep
+                      : theme.colors.successSoft,
+                },
+              ]}>
+              {saveFeedback === 'download' ? (
+                <Download size={17} color={theme.colors.textSecondary} />
+              ) : (
+                <Check size={17} color={theme.colors.successText} />
+              )}
+            </View>
+            <View style={styles.feedbackCopy}>
+              <Text
+                testID="settings-backup-feedback-title"
+                style={[typography.rowTitle, { color: theme.colors.text }]}>
+                {saveFeedback === 'download' ? 'Download started' : 'Backup file saved'}
+              </Text>
+              <Text
+                testID="settings-backup-feedback-detail"
+                style={[
+                  typography.caption,
+                  styles.feedbackDetail,
+                  { color: theme.colors.textSecondary },
+                ]}>
+                {saveFeedback === 'download'
+                  ? 'Check your browser’s downloads for the backup file.'
+                  : 'You can use this file to restore your entries.'}
+              </Text>
+            </View>
+          </View>
+        </View>
+      )}
+
       {!isWeb && (
         <Sheet
           visible={autoSheetVisible}
@@ -896,11 +966,19 @@ export default function SettingsTab() {
           </View>
           <View style={[styles.sheetDivider, { backgroundColor: theme.colors.border }]} />
           <View style={styles.sheetCopy}>
-            <Text style={[typography.body, { color: theme.colors.textSecondary }]}>
-              When a backup is due, PrivateCycle makes it the next time you return to the app.
+            <Text
+              testID="settings-last-in-app-copy"
+              style={[typography.rowTitle, { color: theme.colors.text }]}>
+              {sheetCopySubtitle}
             </Text>
             <Text style={[typography.body, { color: theme.colors.textSecondary }]}>
-              If you lose your phone or uninstall the app, you’ll need a backup file saved somewhere else.
+              PrivateCycle makes a due backup the next time you open or return to the app. It can’t run in the background.
+            </Text>
+            <Text style={[typography.body, { color: theme.colors.textSecondary }]}>
+              These copies stay in app storage, aren’t encrypted, and you can’t browse them from Files.
+            </Text>
+            <Text style={[typography.body, { color: theme.colors.textSecondary }]}>
+              If you lose your phone or uninstall the app, these copies go with it. Save a backup file somewhere outside the app to keep it safe.
             </Text>
           </View>
           {latestBackup && (
@@ -963,6 +1041,16 @@ const createStyles = (theme: any) =>
       width: '100%',
       marginTop: spacing.md,
     },
+    lastBackupRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.sm,
+      marginTop: spacing.lg,
+    },
+    lastBackupText: {
+      flex: 1,
+      minWidth: 0,
+    },
     autoBackupCard: {
       marginHorizontal: 20,
       marginTop: spacing.md,
@@ -973,17 +1061,30 @@ const createStyles = (theme: any) =>
       gap: 2,
       flexShrink: 0,
     },
+    feedbackWrap: {
+      position: 'absolute',
+      left: spacing.xxl,
+      right: spacing.xxl,
+      bottom: spacing.base,
+      zIndex: 30,
+      elevation: 30,
+    },
     feedbackCard: {
-      marginHorizontal: 20,
-      marginTop: spacing.md,
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 10,
+      gap: spacing.base,
+      backgroundColor: theme.colors.surface,
+      borderRadius: radii.card,
+      borderWidth: 1,
+      borderColor: theme.colors.border,
+      paddingHorizontal: spacing.lg,
+      paddingVertical: 14,
+      ...floatingShadow(theme),
     },
     feedbackIcon: {
-      width: 28,
-      height: 28,
-      borderRadius: 14,
+      width: 34,
+      height: 34,
+      borderRadius: 17,
       alignItems: 'center',
       justifyContent: 'center',
     },
@@ -993,7 +1094,8 @@ const createStyles = (theme: any) =>
     },
     feedbackDetail: {
       marginTop: 2,
-      lineHeight: 15,
+      fontSize: 11.5,
+      lineHeight: 16,
     },
     backupPrivacyNote: {
       flexDirection: 'row',

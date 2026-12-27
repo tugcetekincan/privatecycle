@@ -72,6 +72,7 @@ describe('notification scheduling timezone', () => {
       periodStarts: ['2026-09-01', '2026-09-29'],
       ovulationDays: [],
       trackedDays: 2,
+      firstTrackedDay: null,
     });
     data.getTodayData.mockResolvedValue(null);
     backup.getBackupSettings.mockResolvedValue({ lastBackupTime: null });
@@ -101,6 +102,36 @@ describe('notification scheduling timezone', () => {
         channelId: 'cycle',
       });
     }
+  });
+
+  it('schedules the backup reminder from the confirmed file state and stable tracked-day anchor, not local copies', async () => {
+    data.getNotificationStats.mockResolvedValue({
+      periodStarts: [],
+      ovulationDays: [],
+      periodDays: [],
+      trackedDays: 7,
+      firstTrackedDay: '2026-10-14',
+    });
+    backup.getBackupSettings.mockResolvedValue({
+      autoBackupEnabled: true,
+      autoBackupFrequency: 'daily',
+      keepLocalBackups: 5,
+      // A very recent local copy must not postpone the export reminder.
+      lastBackupTime: new Date('2026-10-19T12:00:00Z').getTime(),
+      lastConfirmedBackupTime: null,
+    });
+    notifications.scheduleNotificationAsync.mockClear();
+
+    const scheduled = await NotificationService.syncSchedule({
+      ...settings(),
+      periodReminder: false,
+      backupReminder: true,
+    });
+
+    expect(scheduled).toBe(1);
+    const request = notifications.scheduleNotificationAsync.mock.calls[0][0];
+    expect(request.identifier).toBe('pc-backup-2026-10-21');
+    expect(request.content.data).toEqual({ url: '/(tabs)/settings' });
   });
 
   it('rebuilds when the live zone signature changes', async () => {

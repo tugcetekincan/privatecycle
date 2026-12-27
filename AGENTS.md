@@ -296,6 +296,31 @@ is a gitignored drop box for a user export — the app's normal
 - Private calendar backups are opt-in (`Include in backups`, default off):
   `data.intimateData` is optional, and `metadata.includesPrivateData` /
   `metadata.privateDays` describe it. Normal backups keep version `1.0.0`.
+- Backup outcomes are tracked separately in `BackupSettings`:
+  `lastBackupTime` is only the newest verified in-app local copy and drives
+  automatic-backup scheduling. `lastConfirmedBackupTime` is set only after a
+  verified write to the user-picked folder (`saveBackupToDestination`, fresh
+  or reused) and drives the Settings date and the 30-day mobile export
+  reminder. Never infer it from legacy `lastBackupTime`, in-app copies,
+  picker attempts, web downloads or legacy `exportBackup` shares
+  (`expo-sharing` resolves void and cannot confirm delivery). A fresh local
+  copy followed by a destination failure must not change the confirmed time.
+  Clear All removes the settings key and both stamps.
+- The mobile backup reminder repeats every 30 days from the confirmed file
+  save, advancing by whole 30-day slots if one was missed. With no confirmed
+  date it anchors to the earliest tracked day (first slot after a week of
+  tracked days, then every 30 days) so foreground reschedules cannot postpone
+  it to “tomorrow” forever.
+- Backup UI copy must stay honest: automatic copies are made on app
+  open/foreground, live in app-private storage, are plaintext JSON without a
+  password, and are lost on uninstall; users need a backup file saved
+  somewhere outside the app. Settings shows one `Last backup file saved:
+  <date>` line only on native when a folder save is confirmed. Web shows only
+  `Download started` / check downloads with a neutral icon and no confirmed
+  date. Actual failures keep the confirmed date and show `Couldn’t save your
+  backup` / `Your entries are still available in PrivateCycle. Please try
+  again.` with Try again (waiting for iOS dialog dismissal before reopening
+  the picker) and Cancel; Cancel or failure never clears data.
 
 **Private calendar**
 - `intimate_data` is its own table (migration v5); a row means activity was
@@ -488,7 +513,10 @@ is a gitignored drop box for a user export — the app's normal
   (including legacy mood/flow-only rows), symptom patterns, notification
   settings/planner/screen, private-access PIN/lockout, intimacy summaries,
   private backup sections, entry unsaved-change comparisons and the private
-  day-sheet guard. Extend rather than duplicate.
+  day-sheet guard. Backup outcome coverage checks confirmed vs local stamps,
+  legacy non-inference, cancel/failure/web/share-unconfirmed paths, retry after
+  iOS dismissal, Clear All safety, stable export reminders and the automatic
+  sheet status. Extend rather than duplicate.
 
 **Scopes of change**
 - Keep changes consistent with the surrounding style; no drive-by refactors.

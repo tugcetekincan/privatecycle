@@ -55,15 +55,27 @@ export function formatBackupCopyTime(copyDate: Date, now: Date = new Date()): st
   return `${formatMonthDayYear(copyDate)} at ${time}`;
 }
 
-export function backupCopySubtitle(
-  enabled: boolean,
+export const AUTOMATIC_BACKUP_SUBTITLE = 'Keep a copy inside PrivateCycle.';
+
+/** Truthful status for the automatic backups sheet. */
+export function backupCopyStatus(
   latestCopyDate: Date | null,
   now: Date = new Date()
 ): string {
   if (latestCopyDate) {
     return `Last copy in this app: ${formatBackupCopyTime(latestCopyDate, now)}`;
   }
-  return enabled ? 'No copy in this app yet' : 'Keep a copy inside PrivateCycle.';
+  return 'No copy in this app yet';
+}
+
+/** Neutral row subtitle is constant; the copy date lives in the sheet. */
+export function backupCopySubtitle(
+  enabled: boolean,
+  latestCopyDate: Date | null,
+  now: Date = new Date()
+): string {
+  if (latestCopyDate) return backupCopyStatus(latestCopyDate, now);
+  return enabled ? 'No copy in this app yet' : AUTOMATIC_BACKUP_SUBTITLE;
 }
 
 export function formatBackupFileDate(timestamp: number): string {

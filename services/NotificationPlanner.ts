@@ -70,10 +70,16 @@ export interface NotificationPlanInput {
   periodDays?: string[];
   /** Whether today already has a saved entry (suppresses today's log nudge). */
   todayHasData: boolean;
-  /** `BackupService` lastBackupTime, or null when no backup was tracked. */
-  lastBackupAt: number | null;
+  /**
+   * `BackupService` lastConfirmedBackupTime: a verified backup file saved to a
+   * user-picked folder, or null when none was ever confirmed. Local in-app
+   * copies and legacy timestamps are deliberately not accepted here.
+   */
+  lastConfirmedBackupAt: number | null;
   /** Number of days with a saved entry. */
   trackedDays: number;
+  /** Earliest tracked day key, used to anchor the no-confirmation reminder. */
+  firstTrackedDay?: string | null;
 }
 
 export const NOTIFICATION_ID_PREFIX = 'pc-';
@@ -131,6 +137,17 @@ const isFuture = (date: Date, now: Date): boolean =>
 
 const isWithinHorizon = (date: Date, now: Date): boolean =>
   date.getTime() <= now.getTime() + HORIZON_DAYS * DAY_MS;
+
+const validDayKey = (value: unknown): string | null => {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const [year, month, day] = value.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+    ? value
+    : null;
+};
 
 export function buildNotificationPlan(input: NotificationPlanInput): PlannedNotification[] {
   const {
@@ -301,29 +318,67 @@ export function buildNotificationPlan(input: NotificationPlanInput): PlannedNoti
 
   if (settings.backupReminder && input.trackedDays > 0) {
     const intervalMs = BACKUP_INTERVAL_DAYS * DAY_MS;
-    const lastBackupAt =
-      typeof input.lastBackupAt === 'number' && Number.isFinite(input.lastBackupAt)
-        ? input.lastBackupAt
+    const confirmedAt =
+      typeof input.lastConfirmedBackupAt === 'number' &&
+      Number.isFinite(input.lastConfirmedBackupAt) &&
+      input.lastConfirmedBackupAt > 0
+        ? input.lastConfirmedBackupAt
         : null;
-    let dueMs: number | null = null;
+    let due: { dateKey: string; date: Date } | null = null;
 
-    if (lastBackupAt && lastBackupAt > 0) {
-      dueMs = lastBackupAt + intervalMs;
+    const futureOccurrence = (
+      dateKeyAt: (step: number) => string,
+      maxSteps = 2400
+    ): { dateKey: string; date: Date } | null => {
+      for (let step = 0; step < maxSteps; step++) {
+        const dateKey = dateKeyAt(step);
+        const date = atLocalTime(dateKey, BACKUP_TIME, timeZone);
+        if (isFuture(date, now)) return { dateKey, date };
+      }
+      return null;
+    };
+
+    if (confirmedAt !== null) {
+      // Every 30 days after a confirmed file save. Advance by whole 30-day
+      // intervals when a slot was missed instead of rolling it to tomorrow on
+      // each foreground.
+      const confirmedMs = confirmedAt;
+      due = futureOccurrence((step) => {
+        const dueMs = confirmedMs + intervalMs * (step + 1);
+        return timeZone
+          ? getDateKeyInTimeZone(new Date(dueMs), timeZone)
+          : formatDateKey(new Date(dueMs));
+      });
     } else if (input.trackedDays >= BACKUP_GRACE_DAYS) {
-      dueMs = now.getTime() + DAY_MS;
+      const firstTracked = validDayKey(input.firstTrackedDay);
+      if (firstTracked) {
+        // Anchor the first reminder to the data instead of "tomorrow": the
+        // same plan is produced on every foreground until the date arrives,
+        // then the next 30-day slot takes over while no file is confirmed.
+        due = futureOccurrence((step) =>
+          addDaysKey(firstTracked, BACKUP_GRACE_DAYS + step * BACKUP_INTERVAL_DAYS)
+        );
+      } else {
+        // Stable calendar fallback when a caller cannot supply an earliest
+        // tracked day: the first of next month at 10:00.
+        const [year, month] = todayKey.split('-').map(Number);
+        due = futureOccurrence((step) => {
+          const monthIndex = month - 1 + 1 + step;
+          const date = new Date(Date.UTC(year, monthIndex, 1));
+          return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}-${String(
+            date.getUTCDate()
+          ).padStart(2, '0')}`;
+        }, 1200);
+      }
     }
 
-    if (dueMs !== null) {
-      let dateKey = timeZone
-        ? getDateKeyInTimeZone(new Date(dueMs), timeZone)
-        : formatDateKey(new Date(dueMs));
-      if (dateKey <= todayKey) dateKey = addDaysKey(todayKey, 1);
+    if (due) {
       const copy = backupReminderCopy(settings);
       add({
-        id: `${NOTIFICATION_ID_PREFIX}backup-${dateKey}`,
+        id: `${NOTIFICATION_ID_PREFIX}backup-${due.dateKey}`,
         kind: 'backup',
-        date: atLocalTime(dateKey, BACKUP_TIME, timeZone),
-        dateKey,
+        date: due.date,
+        dateKey: due.dateKey,
         title: copy.title,
         body: copy.body,
         channelId: NOTIFICATION_CHANNELS.backup,

@@ -49,7 +49,17 @@ export interface BackupSettings {
   autoBackupEnabled: boolean;
   autoBackupFrequency: 'daily' | 'weekly' | 'monthly';
   keepLocalBackups: number;
+  /**
+   * When the newest verified in-app local copy was created. Used only for
+   * automatic-backup scheduling and internal local-copy stats.
+   */
   lastBackupTime: number | null;
+  /**
+   * When a backup was last confirmed saved to a folder the user picked.
+   * Drives the Settings date and the 30-day mobile backup reminder. Legacy
+   * installs only had `lastBackupTime`, which is never inferred as confirmed.
+   */
+  lastConfirmedBackupTime: number | null;
 }
 
 export type BackupSaveResult =
@@ -83,15 +93,28 @@ type BackupFileLoadResult =
   | { status: 'ready'; backupData: BackupData };
 
 function normalizeSettings(value?: Partial<BackupSettings> | null): BackupSettings {
-  const { autoBackupEnabled, autoBackupFrequency, keepLocalBackups, lastBackupTime } = value ?? {};
+  const {
+    autoBackupEnabled,
+    autoBackupFrequency,
+    keepLocalBackups,
+    lastBackupTime,
+    lastConfirmedBackupTime,
+  } = value ?? {};
+  const validTime = (time: unknown): time is number =>
+    typeof time === 'number' &&
+    Number.isFinite(time) &&
+    time > 0 &&
+    Number.isFinite(new Date(time).getTime());
   return {
     autoBackupEnabled: autoBackupEnabled === true,
     autoBackupFrequency: autoBackupFrequency === 'daily' || autoBackupFrequency === 'monthly'
       ? autoBackupFrequency : 'weekly',
     keepLocalBackups: typeof keepLocalBackups === 'number' && Number.isInteger(keepLocalBackups)
       && keepLocalBackups >= 1 && keepLocalBackups <= 10 ? keepLocalBackups : 5,
-    lastBackupTime: typeof lastBackupTime === 'number' && lastBackupTime > 0
-      && Number.isFinite(new Date(lastBackupTime).getTime()) ? lastBackupTime : null,
+    lastBackupTime: validTime(lastBackupTime) ? lastBackupTime : null,
+    // Never derive this from the legacy local timestamp: existing installs
+    // have never confirmed a user-visible folder save.
+    lastConfirmedBackupTime: validTime(lastConfirmedBackupTime) ? lastConfirmedBackupTime : null,
   };
 }
 
@@ -143,12 +166,17 @@ export class BackupService {
     }
   }
 
+  /** Must be called from inside the local queue (or by saveBackupSettings). */
+  private static async writeSettings(settings: BackupSettings): Promise<void> {
+    await AsyncStorage.setItem(this.BACKUP_SETTINGS_KEY, JSON.stringify(normalizeSettings(settings)));
+  }
+
   static async getBackupSettings(): Promise<BackupSettings> {
     return this.readSettings().catch(() => normalizeSettings());
   }
 
   static async saveBackupSettings(settings: BackupSettings): Promise<void> {
-    await AsyncStorage.setItem(this.BACKUP_SETTINGS_KEY, JSON.stringify(normalizeSettings(settings)));
+    await runLocal(() => this.writeSettings(settings));
   }
 
   static async updateBackupPreferences(
@@ -156,7 +184,7 @@ export class BackupService {
   ): Promise<void> {
     await runLocal(async () => {
       const current = await this.readSettings();
-      await this.saveBackupSettings({
+      await this.writeSettings({
         ...current,
         autoBackupEnabled: changes.autoBackupEnabled ?? current.autoBackupEnabled,
         autoBackupFrequency: changes.autoBackupFrequency ?? current.autoBackupFrequency,
@@ -233,9 +261,11 @@ export class BackupService {
     if (this.getContentByteLength(content) > MAX_BACKUP_BYTES) throw new Error(this.tooLargeMessage());
 
     const path = await writeLocalBackup(content, filename);
-    // Never replace unreadable preferences with defaults or prune on a failed read.
+    // Never replace unreadable preferences with defaults or prune on a failed
+    // read. This records only the app-private local copy time; it is not a
+    // confirmed user-visible export.
     const settings = await this.readSettings();
-    await this.saveBackupSettings({ ...settings, lastBackupTime: Date.now() });
+    await this.writeSettings({ ...settings, lastBackupTime: Date.now() });
 
     if (options.prune !== false) await this.pruneLocalBackups(path);
     return path;
@@ -276,10 +306,9 @@ export class BackupService {
         const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
         const filename = `cycle_backup_${timestamp}.json`;
         if (this.isWeb) {
+          // Starting a browser download is only an attempt: the browser does
+          // not confirm that a file was delivered or kept.
           this.downloadInBrowser(filename, JSON.stringify(backupData, null, 2));
-          const settings = await this.getBackupSettings();
-          settings.lastBackupTime = Date.now();
-          await this.saveBackupSettings(settings);
           return filename;
         }
 
@@ -289,6 +318,9 @@ export class BackupService {
       }
 
       if (shareOptions.shareFile && await Sharing.isAvailableAsync()) {
+        // expo-sharing resolves void and cannot report unavailable, cancel or
+        // actual delivery. Never treat this legacy share path as a confirmed
+        // save; only saveToDevice above records a local in-app copy.
         await Sharing.shareAsync(filePath, {
           mimeType: 'application/json',
           dialogTitle: 'Export Cycle Tracker Backup',
@@ -318,12 +350,8 @@ export class BackupService {
           const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
           const filename = `cycle_backup_${timestamp}.json`;
           this.downloadInBrowser(filename, content);
-          try {
-            const settings = await this.readSettings();
-            await this.saveBackupSettings({ ...settings, lastBackupTime: Date.now() });
-          } catch {
-            // The download was already triggered; preference persistence is best effort.
-          }
+          // The browser may still cancel or discard the download, so it is
+          // only an attempt. Leave local and confirmed timestamps untouched.
           return {
             status: 'saved' as const,
             filename,
@@ -408,6 +436,14 @@ export class BackupService {
           filename,
           content
         );
+        // Only a verified write to the picked folder counts as a confirmed
+        // backup file save, including when a matching in-app copy was reused.
+        // Re-read inside the queue so concurrent preference edits survive.
+        const confirmedSettings = await this.readSettings();
+        await this.writeSettings({
+          ...confirmedSettings,
+          lastConfirmedBackupTime: Date.now(),
+        });
         if (savedPath) await this.pruneLocalBackups(savedPath);
         return {
           status: 'saved' as const,
